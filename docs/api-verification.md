@@ -191,17 +191,31 @@ The following plan claims require correction before provider coding begins:
 - https://www.remotion.dev/docs/offthreadvideo
 - https://github.com/remotion-dev/remotion/releases
 
-## fal.ai (Kling) — 2026-08-01
+## fal.ai (Kling) — LIVE-VERIFIED 2026-08-01
 
-Contract taken from fal.ai public docs (queue API + model schemas):
-`POST https://queue.fal.run/{model}` → `{request_id}`; `GET …/{model}/requests/{id}/status`
-(`IN_QUEUE|IN_PROGRESS|COMPLETED`); `GET …/{model}/requests/{id}` → result.
-TTS `fal-ai/kling-video/v1/tts` `{text, voice_id, voice_speed}` → `{audio:{url}}`;
-voice_id is a fixed enum (~47, `voice_language` zh/en only). Avatar
-`fal-ai/kling-video/ai-avatar/v2/standard` `{image_url, audio_url, prompt}` →
-`{video:{url}, duration}`.
+Verified against the live API with a real key (test account):
 
-**PENDING live verification** (needs FAL_KEY): run
-`FAL_KEY=… bun run apps/api/scripts/verify-kling-voices.ts` — confirms each
-curated voice id's language/gender and drops preview mp3s into
-`apps/web/public/voices/kling/`; then submit one real avatar job end-to-end.
+- **Queue URLs.** Submit `POST https://queue.fal.run/{model}` → `{request_id,
+  status_url, response_url, cancel_url}`. Status/result are scoped to the APP
+  (`{owner}/{name}`), NOT the full model id:
+  `GET https://queue.fal.run/fal-ai/kling-video/requests/{id}/status` works;
+  `…/fal-ai/kling-video/v1/tts/requests/{id}/status` → **405**. (Docs imply the
+  full-model path — wrong.) Submit response's `status_url`/`response_url` match
+  the app-scoped form.
+- **Validation errors surface in the RESULT payload**, not the HTTP status: a
+  job with a bad input (e.g. unknown voice_id) reaches `COMPLETED`, and the
+  result body is `{detail:[{msg:"Voice id not found",…}]}` — no `audio`/`video`.
+- **TTS** `fal-ai/kling-video/v1/tts` `{text, voice_id, voice_speed}` →
+  `{audio:{url, content_type, file_name, file_size}}` (mp3, ~30 KB for a 4-word
+  line, ~1–2 s of speech).
+- **Voice sweep (all 47 doc-enum ids, English probe text): 45 alive, 2 dead.**
+  Dead: `reader_en_m-v1`, `commercial_lady_en_f-v1` ("Voice id not found") —
+  i.e. the docs' en-marked ids are NOT reliable; confirm ids by probing.
+  Confirmed-alive en male ids: `oversea_male1`, `uk_boy1`, `uk_man2`,
+  `uk_oldman3`. Previews (English text, per id): `.storage/kling-probe/*.mp3`
+  (gitignored; regenerate with `apps/api/scripts/verify-kling-voices.ts`).
+- **Avatar** `fal-ai/kling-video/ai-avatar/v2/standard` `{image_url, audio_url,
+  prompt}` → `{video:{url}, duration}` — end-to-end smoke passed: TTS
+  (`oversea_male1`, EN line) + example portrait → 7.2 s mp4, 1248×720,
+  2.3 MB, talking-head with lip movement; `duration` present in the result.
+
