@@ -8,7 +8,7 @@
  * curated standard voices already encoded in @coji/shared/style (VOICE_DEFAULTS)
  * so dev/test has a stable, playable list.
  */
-import { GENDERS, LOCALES, VOICE_DEFAULTS } from '../style/presets.ts';
+import { GENDERS, KLING_VOICES, LOCALES, VOICE_DEFAULTS } from '../style/presets.ts';
 
 /** A TTS voice the user can pick. `id` is the provider voice id (→ projects.voice_id). */
 export interface Voice {
@@ -57,5 +57,21 @@ export const STATIC_VOICES: Voice[] = LOCALES.flatMap((locale) =>
 export class StaticVoicesProvider implements VoicesProvider {
   async list(): Promise<Voice[]> {
     return STATIC_VOICES;
+  }
+}
+
+/**
+ * Deterministic Kling (fal.ai) VoicesProvider — the curated en TTS catalog
+ * from @coji/shared/style. Selected when ANIMATION_PROVIDER=kling; never calls
+ * a paid API.
+ */
+export class KlingStaticVoicesProvider implements VoicesProvider {
+  async list(): Promise<Voice[]> {
+    return KLING_VOICES.map((v) => ({
+      id: v.id,
+      name: v.name,
+      locale: 'en-US',
+      gender: v.gender,
+    }));
   }
 }

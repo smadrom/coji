@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  KLING_VOICES,
+  KLING_VOICE_DEFAULTS,
+  KLING_VOICE_IDS,
   STYLE_PRESETS,
+  VOICE_DEFAULTS,
   defaultVoiceId,
+  defaultVoiceIdForProvider,
   localeForStyle,
   resolveGender,
   resolveLocale,
@@ -75,5 +80,36 @@ describe('splitScriptForFrames', () => {
 
   it('returns n empty strings for an empty script', () => {
     expect(splitScriptForFrames('   ', 4)).toEqual(['', '', '', '']);
+  });
+});
+
+describe('Kling voice catalog', () => {
+  it('has unique ids', () => {
+    expect(new Set(KLING_VOICE_IDS).size).toBe(KLING_VOICE_IDS.length);
+  });
+
+  it('defaults are members of the catalog', () => {
+    for (const id of Object.values(KLING_VOICE_DEFAULTS)) {
+      expect(KLING_VOICE_IDS).toContain(id);
+    }
+  });
+
+  it('has at least one voice per gender', () => {
+    expect(KLING_VOICES.some((v) => v.gender === 'female')).toBe(true);
+    expect(KLING_VOICES.some((v) => v.gender === 'male')).toBe(true);
+  });
+});
+
+describe('defaultVoiceIdForProvider', () => {
+  it('returns the kling en default for kling, any locale', () => {
+    expect(defaultVoiceIdForProvider('kling', 'ru-RU', 'male')).toBe(KLING_VOICE_DEFAULTS.male);
+    expect(defaultVoiceIdForProvider('kling', 'en-US', 'female')).toBe(KLING_VOICE_DEFAULTS.female);
+  });
+
+  it('returns the locale+gender HeyGen default for other providers', () => {
+    expect(defaultVoiceIdForProvider('heygen', 'en-US', 'female')).toBe(
+      VOICE_DEFAULTS['en-US'].female,
+    );
+    expect(defaultVoiceIdForProvider('noop', 'ru-RU', 'male')).toBe(VOICE_DEFAULTS['ru-RU'].male);
   });
 });

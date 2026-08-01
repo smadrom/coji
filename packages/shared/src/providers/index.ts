@@ -38,6 +38,7 @@ export {
   type NoopPaymentEvent,
 } from './payments-noop.ts';
 export {
+  KlingStaticVoicesProvider,
   StaticVoicesProvider,
   STATIC_VOICES,
   type Voice,

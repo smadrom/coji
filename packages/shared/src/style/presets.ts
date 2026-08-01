@@ -170,3 +170,84 @@ function chunkEven<T>(items: T[], n: number): T[][] {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Kling TTS voices (fal.ai `fal-ai/kling-video/v1/tts`) — curated en subset.
+// Kling TTS speaks only zh/en, so ru-RU stays HeyGen-only. Ids/genders to be
+// confirmed by a live run of apps/api/scripts/verify-kling-voices.ts (needs
+// FAL_KEY); see docs/api-verification.md.
+// ---------------------------------------------------------------------------
+
+export interface KlingVoice {
+  /** Provider voice id (→ projects.voice_id when ANIMATION_PROVIDER=kling). */
+  id: string;
+  /** Human label for the UI picker. */
+  name: string;
+  gender: Gender;
+  /** One-line UI description. */
+  description: string;
+}
+
+export const KLING_VOICES: KlingVoice[] = [
+  {
+    id: 'commercial_lady_en_f-v1',
+    name: 'Commercial Lady',
+    gender: 'female',
+    description: 'Polished English female, ad-read style',
+  },
+  {
+    id: 'reader_en_m-v1',
+    name: 'Reader',
+    gender: 'male',
+    description: 'Neutral English male narrator',
+  },
+  {
+    id: 'oversea_male1',
+    name: 'Oversea Male',
+    gender: 'male',
+    description: 'General English male',
+  },
+  {
+    id: 'uk_boy1',
+    name: 'UK Boy',
+    gender: 'male',
+    description: 'Young English (UK) male',
+  },
+  {
+    id: 'uk_man2',
+    name: 'UK Man',
+    gender: 'male',
+    description: 'Adult English (UK) male',
+  },
+  {
+    id: 'uk_oldman3',
+    name: 'UK Old Man',
+    gender: 'male',
+    description: 'Senior English (UK) male',
+  },
+];
+
+/** Ids accepted by the Kling provider (fail-fast validation at submit). */
+export const KLING_VOICE_IDS: string[] = KLING_VOICES.map((v) => v.id);
+
+/** Default kling voice per gender (en). */
+export const KLING_VOICE_DEFAULTS: Record<Gender, string> = {
+  female: 'commercial_lady_en_f-v1',
+  male: 'reader_en_m-v1',
+};
+
+/**
+ * Provider-aware default voice. Kling has only en voices, so under
+ * ANIMATION_PROVIDER=kling any locale maps to the kling en default for the
+ * gender; every other provider keeps the locale+gender VOICE_DEFAULTS.
+ */
+export function defaultVoiceIdForProvider(
+  animationProvider: string,
+  locale: string | null | undefined,
+  gender: string | null | undefined,
+): string {
+  if (animationProvider === 'kling') {
+    return KLING_VOICE_DEFAULTS[resolveGender(gender)];
+  }
+  return defaultVoiceId(locale, gender);
+}
