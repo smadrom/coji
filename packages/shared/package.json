@@ -11,7 +11,8 @@
     "./video": "./src/video.ts",
     "./providers": "./src/providers/index.ts",
     "./storyboard": "./src/storyboard/presets.ts",
-    "./style": "./src/style/presets.ts"
+    "./style": "./src/style/presets.ts",
+    "./compliance": "./src/compliance/index.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",
