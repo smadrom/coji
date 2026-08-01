@@ -38,6 +38,8 @@ animation-stage (одна джоба на клип), редактор (trim/reor
   (4 варианта → выбор 1), выбор голоса из каталога `VoicesProvider`.
   Approve/reject — ручной шаг человека (здесь отлавливается «похож на знаменитость»);
   `rejected` нельзя выбрать в новом брифе.
+  Approve/reject — self-service владельца: допущение single-operator (инструмент
+  оператора GCO), подтверждено пользователем.
 - **`adBriefs`** — GCO-задача: `id`, `title`, `platform` (`applovin | google`),
   `balanceCents` (int), `lengthSeconds` (дефолт 59), `endCardSlogan`, `endCardIconRef`,
   `musicRef` (storage key трека; nullable — без него рендер без музыки, warning в UI),
@@ -78,8 +80,9 @@ animation-stage (одна джоба на клип), редактор (trim/reor
    `projects.voiceId = avatar.voiceId`.
 4. **Анимация** — существующий animation-stage: одна джоба на клип, TTS с голосом аватара.
    Точечная правка runner'а: в submit передаются `resolution` (из `projects.quality`)
-   и `aspectRatio: '9:16'` (seam это поддерживает, сейчас не проведено — найденный гэп;
-   правка общая для всех проектов, 9:16 — формат продукта).
+   и `aspectRatio: '9:16'` (seam это поддерживает; extras применяются ТОЛЬКО к
+   ad-проектам — UGC остаётся на env-левере HEYGEN_RESOLUTION; решение пользователя
+   после whole-branch review плана 1).
 5. **Редактор** — существующий (trim/reorder/reanimate). В превью (Remotion Player,
    `editor-composition.tsx`) добавляются субтитры, тикер-дисклеймер и end card —
    результат виден до экспорта.

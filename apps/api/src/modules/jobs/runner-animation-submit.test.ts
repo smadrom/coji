@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import type { AnimationSubmitInput, Providers } from '@coji/shared/providers';
-import { animationVideoExtras } from '../projects/animation-stage.ts';
+import { animationPayloadExtras, animationVideoExtras } from '../projects/animation-stage.ts';
 import { executeJob } from './runner.ts';
 
 type JobArg = Parameters<typeof executeJob>[0];
@@ -95,5 +95,19 @@ describe('animationVideoExtras', () => {
       resolution: '720p',
       aspectRatio: '9:16',
     });
+  });
+});
+
+describe('animationPayloadExtras', () => {
+  test('ad-mode project (adBriefId set) → explicit extras', () => {
+    expect(animationPayloadExtras({ quality: 'max', adBriefId: 'brief-1' })).toEqual({
+      resolution: '1080p',
+      aspectRatio: '9:16',
+    });
+  });
+
+  test('UGC project (adBriefId null) → {} so provider defaults apply', () => {
+    expect(animationPayloadExtras({ quality: 'max', adBriefId: null })).toEqual({});
+    expect(animationPayloadExtras({ quality: 'draft', adBriefId: null })).toEqual({});
   });
 });

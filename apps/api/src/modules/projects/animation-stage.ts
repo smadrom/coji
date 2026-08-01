@@ -99,6 +99,19 @@ export function animationVideoExtras(project: { quality: string }): {
 }
 
 /**
+ * Payload extras for animation jobs: explicit resolution/aspectRatio ONLY for
+ * ad-mode projects (GCO requires 1080×1920). UGC projects get {} so the
+ * provider's env default applies (user decision after the whole-branch review —
+ * wiring them UGC-wide would silently reprice every clip).
+ */
+export function animationPayloadExtras(project: {
+  quality: string;
+  adBriefId: string | null;
+}): { resolution?: string; aspectRatio?: string } {
+  return project.adBriefId ? animationVideoExtras(project) : {};
+}
+
+/**
  * Resolve + validate the project's audio config into ONE payload PER frame, so
  * each HeyGen clip speaks its own VO segment (shorter scripts = cheaper clips).
  * Used ONLY by the legacy auto-seed path (no composition) — the composer path
@@ -378,7 +391,7 @@ export async function enqueueAnimation(
             frameId: clip.frameId,
             frameRef: clip.frameRef,
             audio,
-            ...animationVideoExtras(project),
+            ...animationPayloadExtras(project),
           },
         })
         .returning({ id: providerJobs.id });
@@ -500,7 +513,7 @@ export async function retryAnimationClip(
         status: 'pending',
         attempts: attempt,
         idempotencyKey: animationIdempotencyKey(clipId, attempt),
-        payload: { clipId, frameId, frameRef, audio, ...animationVideoExtras(project) },
+        payload: { clipId, frameId, frameRef, audio, ...animationPayloadExtras(project) },
       })
       .returning({ id: providerJobs.id });
 
@@ -613,7 +626,7 @@ export async function reanimateClip(
         status: 'pending',
         attempts: attempt,
         idempotencyKey: animationIdempotencyKey(clipId, attempt),
-        payload: { clipId, frameId, frameRef, audio, ...animationVideoExtras(project) },
+        payload: { clipId, frameId, frameRef, audio, ...animationPayloadExtras(project) },
       })
       .returning({ id: providerJobs.id });
 
