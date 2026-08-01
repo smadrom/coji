@@ -184,11 +184,17 @@ export async function executeJob(job: ClaimedJob, providers: Providers): Promise
         const audio = job.payload.audio as
           | { mode: 'tts'; script: string; voiceId: string }
           | { mode: 'audio_url'; audioUrl: string };
+        const resolution =
+          typeof job.payload.resolution === 'string' ? job.payload.resolution : undefined;
+        const aspectRatio =
+          typeof job.payload.aspectRatio === 'string' ? job.payload.aspectRatio : undefined;
         try {
           const { externalId } = await providers.animation.submit({
             frameRef,
             audio,
             callbackId: job.id, // encodes provider_jobs.id for the webhook
+            resolution,
+            aspectRatio,
           });
           return { kind: 'deferred', externalId };
         } catch (err) {

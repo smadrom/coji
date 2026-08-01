@@ -86,6 +86,19 @@ export function animationIdempotencyKey(clipId: string, attempt: number): string
 }
 
 /**
+ * Video params embedded in every animation job payload (the product's output
+ * is vertical 1080×1920; GCO ad-mode requires it explicitly). The runner
+ * passes them through to the provider submit; providers that don't support
+ * them ignore them (both fields are optional on the seam).
+ */
+export function animationVideoExtras(project: { quality: string }): {
+  resolution: string;
+  aspectRatio: string;
+} {
+  return { resolution: project.quality === 'draft' ? '720p' : '1080p', aspectRatio: '9:16' };
+}
+
+/**
  * Resolve + validate the project's audio config into ONE payload PER frame, so
  * each HeyGen clip speaks its own VO segment (shorter scripts = cheaper clips).
  * Used ONLY by the legacy auto-seed path (no composition) — the composer path
@@ -365,6 +378,7 @@ export async function enqueueAnimation(
             frameId: clip.frameId,
             frameRef: clip.frameRef,
             audio,
+            ...animationVideoExtras(project),
           },
         })
         .returning({ id: providerJobs.id });
@@ -486,7 +500,7 @@ export async function retryAnimationClip(
         status: 'pending',
         attempts: attempt,
         idempotencyKey: animationIdempotencyKey(clipId, attempt),
-        payload: { clipId, frameId, frameRef, audio },
+        payload: { clipId, frameId, frameRef, audio, ...animationVideoExtras(project) },
       })
       .returning({ id: providerJobs.id });
 
@@ -599,7 +613,7 @@ export async function reanimateClip(
         status: 'pending',
         attempts: attempt,
         idempotencyKey: animationIdempotencyKey(clipId, attempt),
-        payload: { clipId, frameId, frameRef, audio },
+        payload: { clipId, frameId, frameRef, audio, ...animationVideoExtras(project) },
       })
       .returning({ id: providerJobs.id });
 
