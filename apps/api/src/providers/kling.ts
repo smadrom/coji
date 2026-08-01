@@ -7,12 +7,18 @@
  *   2. Kling AI Avatar v2 (`fal-ai/kling-video/ai-avatar/v2/standard` by default):
  *      signed frame URL + signed mp3 URL → talking-head video.
  *
- * API facts (verified against fal.ai docs 2026-08-01; live verification pending
- * FAL_KEY — see docs/api-verification.md):
+ * API facts (verified LIVE 2026-08-01 — see docs/api-verification.md):
  *   - Auth:   `Authorization: Key $FAL_KEY`
- *   - Submit: POST https://queue.fal.run/{model}            → { request_id }
- *   - Status: GET  https://queue.fal.run/{model}/requests/{id}/status
- *   - Result: GET  https://queue.fal.run/{model}/requests/{id}
+ *   - Submit: POST https://queue.fal.run/{model}            → { request_id, … }
+ *   - Status: GET  https://queue.fal.run/{appBase}/requests/{id}/status
+ *   - Result: GET  https://queue.fal.run/{appBase}/requests/{id}
+ *   ⚠️ status/result URLs are scoped to the APP ({owner}/{name} — e.g.
+ *   `fal-ai/kling-video`), NOT the full model id: polling
+ *   `…/fal-ai/kling-video/v1/tts/requests/{id}/status` returns 405. (The submit
+ *   response also carries ready-made `status_url`/`response_url`; we rebuild
+ *   them from the model so `fetchResult` works with only a request_id.)
+ *   ⚠️ job-level input validation errors (e.g. unknown voice_id) surface in
+ *   the RESULT payload with status COMPLETED — not as an HTTP error.
  *
  * NEVER import from the job runner — this module is pure provider logic.
  * Unit tests mock globalThis.fetch; CI never calls the paid API.
@@ -57,6 +63,16 @@ const DEFAULT_AVATAR_MODEL = 'fal-ai/kling-video/ai-avatar/v2/standard';
 const DEFAULT_AVATAR_PROMPT = 'A person speaking naturally to camera.';
 /** Must outlive fal's fetch window (M2) — matches STORAGE_SIGNED_URL_TTL_SECONDS. */
 const SIGNED_URL_TTL_SECONDS = 1_800;
+
+/**
+ * fal scopes request status/result URLs to the APP ({owner}/{name} — the first
+ * two path segments of the model id), not the full model id. Verified live:
+ * `…/fal-ai/kling-video/v1/tts/requests/{id}/status` → 405, while
+ * `…/fal-ai/kling-video/requests/{id}/status` → 200.
+ */
+function falAppBase(model: string): string {
+  return model.split('/').slice(0, 2).join('/');
+}
 
 /**
  * Deterministic storage key for a synthesized TTS track: same voice+script →
@@ -204,7 +220,7 @@ export class KlingAnimationProvider implements AnimationProvider {
   }
 
   async #getJobStatus(model: string, requestId: string): Promise<FalStatusResponse> {
-    const res = await fetch(`${FAL_QUEUE_BASE}/${model}/requests/${requestId}/status`, {
+    const res = await fetch(`${FAL_QUEUE_BASE}/${falAppBase(model)}/requests/${requestId}/status`, {
       headers: { Authorization: `Key ${this.#apiKey}` },
     });
     await this.#throwOnError(res, `GET ${model}/requests/${requestId}/status`);
@@ -212,7 +228,7 @@ export class KlingAnimationProvider implements AnimationProvider {
   }
 
   async #getJobResult<T>(model: string, requestId: string): Promise<T> {
-    const res = await fetch(`${FAL_QUEUE_BASE}/${model}/requests/${requestId}`, {
+    const res = await fetch(`${FAL_QUEUE_BASE}/${falAppBase(model)}/requests/${requestId}`, {
       headers: { Authorization: `Key ${this.#apiKey}` },
     });
     await this.#throwOnError(res, `GET ${model}/requests/${requestId}`);

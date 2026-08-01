@@ -60,10 +60,11 @@ function stubSubmitFlow(calls: FetchCall[]) {
     if (method === 'POST' && url === `https://queue.fal.run/${TTS_MODEL}`) {
       return jsonResponse({ request_id: 'tts-1' });
     }
-    if (url === `https://queue.fal.run/${TTS_MODEL}/requests/tts-1/status`) {
+    // Live fal scheme: status/result are scoped to the APP, not the full model id.
+    if (url === 'https://queue.fal.run/fal-ai/kling-video/requests/tts-1/status') {
       return jsonResponse({ status: 'COMPLETED' });
     }
-    if (url === `https://queue.fal.run/${TTS_MODEL}/requests/tts-1`) {
+    if (url === 'https://queue.fal.run/fal-ai/kling-video/requests/tts-1') {
       return jsonResponse({ audio: { url: 'https://fal.media/tts-1.mp3' } });
     }
     if (url === 'https://fal.media/tts-1.mp3') {

@@ -22,6 +22,8 @@ if (!apiKey) {
 
 const BASE = 'https://queue.fal.run';
 const MODEL = 'fal-ai/kling-video/v1/tts';
+/** Live fal scheme: request status/result are scoped to the APP, not the full model id. */
+const APP_BASE = 'fal-ai/kling-video';
 const OUT_DIR = resolve(import.meta.dir, '../../../apps/web/public/voices/kling');
 const PREVIEW_TEXT = 'Hello, this is a voice preview.';
 
@@ -47,11 +49,11 @@ for (const voice of KLING_VOICES) {
   const deadline = Date.now() + 120_000;
   let audioUrl: string | undefined;
   while (Date.now() < deadline) {
-    const status = (await (await fal(`${MODEL}/requests/${submit.request_id}/status`)).json()) as {
-      status: string;
-    };
+    const status = (await (
+      await fal(`${APP_BASE}/requests/${submit.request_id}/status`)
+    ).json()) as { status: string };
     if (status.status === 'COMPLETED') {
-      const result = (await (await fal(`${MODEL}/requests/${submit.request_id}`)).json()) as {
+      const result = (await (await fal(`${APP_BASE}/requests/${submit.request_id}`)).json()) as {
         audio?: { url?: string };
       };
       audioUrl = result.audio?.url;
