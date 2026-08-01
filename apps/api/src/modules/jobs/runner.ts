@@ -20,7 +20,6 @@ import { getStylePreset } from '@coji/shared/style';
  */
 import { type SQL, sql } from 'drizzle-orm';
 import { env } from '../../env.ts';
-import { HeyGenRetryableError } from '../../providers/heygen.ts';
 import { makeOpenRouterShotPlanner } from '../../providers/openrouter.ts';
 import { planShots } from '../projects/shot-planner.ts';
 import { type ApplyResult, type DbLike, applyJobResult } from './apply-job-result.ts';
@@ -193,10 +192,14 @@ export async function executeJob(job: ClaimedJob, providers: Providers): Promise
           });
           return { kind: 'deferred', externalId };
         } catch (err) {
-          if (err instanceof HeyGenRetryableError) {
-            return { kind: 'retry', reason: err.message };
+          // Provider-agnostic: every animation provider's transient error class
+          // (HeyGenRetryableError, KlingRetryableError) carries `kind: 'retryable'`
+          // for 429/5xx — retry with backoff, NO refund. Anything else is
+          // terminal and propagates to runOnce → applied as failed (refund).
+          if ((err as { kind?: unknown }).kind === 'retryable') {
+            return { kind: 'retry', reason: err instanceof Error ? err.message : String(err) };
           }
-          throw err; // terminal → caught by runOnce → applied as failed (refund)
+          throw err;
         }
       }
       // Already submitted: this claim is a poll (reconciler path).
