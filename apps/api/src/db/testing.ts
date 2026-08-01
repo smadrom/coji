@@ -43,7 +43,7 @@ export async function applyMigrations(db: TestDb): Promise<void> {
 
 /** Remove all rows from the coji-owned tables (fast inter-test reset). */
 export async function truncateAll(client: postgres.Sql): Promise<void> {
-  await client`TRUNCATE TABLE credit_ledger, provider_jobs, renders, clips, frames, stage_prices, projects RESTART IDENTITY CASCADE`;
+  await client`TRUNCATE TABLE credit_ledger, provider_jobs, renders, clips, frames, stage_prices, projects, ad_briefs, avatars RESTART IDENTITY CASCADE`;
 }
 
 export { sql };

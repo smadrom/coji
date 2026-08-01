@@ -1,4 +1,11 @@
 import { JOB_KINDS, PROJECT_STATUSES } from '@coji/shared';
+import {
+  AD_BRIEF_STATUSES,
+  AD_PLATFORMS,
+  AVATAR_STATUSES,
+  type AdBeat,
+  type LintViolation,
+} from '@coji/shared/compliance';
 import type { Storyboard } from '@coji/shared/storyboard';
 
 interface ParsedScene {
@@ -96,6 +103,15 @@ export const stagePriceUnitEnum = pgEnum('stage_price_unit', ['per_set', 'per_cl
 /** Append-only credit-ledger entry kind. */
 export const ledgerKindEnum = pgEnum('ledger_kind', ['hold', 'debit', 'refund', 'topup']);
 
+/** GCO ad platform (factbase: Applovin | Google UAC). */
+export const adPlatformEnum = pgEnum('ad_platform', AD_PLATFORMS);
+
+/** Avatar library lifecycle — only `approved` avatars can enter a brief. */
+export const avatarStatusEnum = pgEnum('avatar_status', AVATAR_STATUSES);
+
+/** Ad-brief lifecycle (lint gates production). */
+export const adBriefStatusEnum = pgEnum('ad_brief_status', AD_BRIEF_STATUSES);
+
 // ---------------------------------------------------------------------------
 // Tables
 // ---------------------------------------------------------------------------
@@ -135,9 +151,16 @@ export const projects = pgTable(
     // Editor auto-trim: true once the one-shot trim-to-speech pass has run for
     // this project, so re-opening the editor never re-applies it over manual edits.
     autoTrimmed: boolean('auto_trimmed').default(false).notNull(),
+    // GCO ad-mode (all NULL for regular UGC projects — behaviour unchanged).
+    adBriefId: uuid('ad_brief_id').references(() => adBriefs.id, { onDelete: 'set null' }),
+    versionLabel: text('version_label'),
+    avatarId: uuid('avatar_id').references(() => avatars.id, { onDelete: 'set null' }),
     ...timestamps,
   },
-  (table) => [index('projects_user_id_idx').on(table.userId)],
+  (table) => [
+    index('projects_user_id_idx').on(table.userId),
+    index('projects_ad_brief_id_idx').on(table.adBriefId),
+  ],
 );
 
 /** Four frames per project (idx 0–3). `image_ref` is the object-storage KEY. */
@@ -315,6 +338,59 @@ export const creditLedger = pgTable(
   ],
 );
 
+/**
+ * Avatar library (GCO ad-mode): an approved persona = reference photo + a
+ * LOCKED voiceId (fixes the "accent switches between clips" defect class).
+ * `pending` → human approves/rejects (this is where celebrity lookalikes are
+ * caught); `rejected` cannot be picked into a new brief.
+ */
+export const avatars = pgTable(
+  'avatars',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull(),
+    name: text('name').notNull(),
+    /** Reference photo — the object-storage KEY (becomes the project's single frame). */
+    imageRef: text('image_ref').notNull(),
+    voiceId: text('voice_id').notNull(),
+    locale: text('locale').default('en-US').notNull(),
+    gender: text('gender').default('female').notNull(),
+    status: avatarStatusEnum('status').default('pending').notNull(),
+    ...timestamps,
+  },
+  (table) => [index('avatars_user_id_idx').on(table.userId)],
+);
+
+/**
+ * A GCO ad task (the brief). `beats` is the VO table (N rows, factbase: 9);
+ * `timeFrom`/`timeTo` are TARGETS for lint + UI — the real timeline is built
+ * from provider clip durations. One brief fans out to two projects (V1/V2).
+ */
+export const adBriefs = pgTable(
+  'ad_briefs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull(),
+    title: text('title').notNull(),
+    platform: adPlatformEnum('platform').notNull(),
+    balanceCents: integer('balance_cents').notNull(),
+    lengthSeconds: integer('length_seconds').default(59).notNull(),
+    endCardSlogan: text('end_card_slogan').notNull(),
+    endCardIconRef: text('end_card_icon_ref'),
+    musicRef: text('music_ref'),
+    disclaimerText: text('disclaimer_text')
+      .default('Earnings are not guaranteed. Results may vary.')
+      .notNull(),
+    beats: jsonb('beats').$type<AdBeat[]>().notNull(),
+    lintViolations: jsonb('lint_violations').$type<LintViolation[]>(),
+    status: adBriefStatusEnum('status').default('draft').notNull(),
+    avatarV1Id: uuid('avatar_v1_id').references(() => avatars.id, { onDelete: 'set null' }),
+    avatarV2Id: uuid('avatar_v2_id').references(() => avatars.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (table) => [index('ad_briefs_user_id_idx').on(table.userId)],
+);
+
 // ---------------------------------------------------------------------------
 // Relations
 // ---------------------------------------------------------------------------
@@ -370,3 +446,7 @@ export type StagePrice = typeof stagePrices.$inferSelect;
 export type NewStagePrice = typeof stagePrices.$inferInsert;
 export type CreditLedgerEntry = typeof creditLedger.$inferSelect;
 export type NewCreditLedgerEntry = typeof creditLedger.$inferInsert;
+export type Avatar = typeof avatars.$inferSelect;
+export type NewAvatar = typeof avatars.$inferInsert;
+export type AdBrief = typeof adBriefs.$inferSelect;
+export type NewAdBrief = typeof adBriefs.$inferInsert;
