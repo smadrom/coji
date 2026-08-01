@@ -21,6 +21,7 @@ import { env } from '../env.ts';
 import { FfmpegRenderProvider } from '../providers/ffmpeg-render.ts';
 import { GeminiImageProvider } from '../providers/gemini.ts';
 import { HeyGenAnimationProvider } from '../providers/heygen.ts';
+import { KlingAnimationProvider } from '../providers/kling.ts';
 import { OpenRouterImageProvider } from '../providers/openrouter.ts';
 import { RemotionRenderProvider } from '../providers/remotion-render.ts';
 import { S3StorageProvider } from '../providers/s3.ts';
@@ -57,9 +58,15 @@ function resolveAnimation(): AnimationProvider {
       return new HeyGenAnimationProvider(env.heygenApiKey, resolveStorage(), {
         defaultResolution: env.heygenResolution,
       });
+    case 'kling':
+      // Kling via fal.ai (TTS + Avatar v2). Requires FAL_KEY. Polling-only:
+      // the reconciler resolves results — no webhook. HeyGen stays available.
+      return new KlingAnimationProvider(env.falApiKey, resolveStorage(), {
+        avatarModel: env.klingAvatarModel || undefined,
+      });
     default:
       throw new Error(
-        `Unknown ANIMATION_PROVIDER='${env.animationProvider}'. Use 'noop' (default) or 'heygen'.`,
+        `Unknown ANIMATION_PROVIDER='${env.animationProvider}'. Use 'noop' (default), 'heygen', or 'kling'.`,
       );
   }
 }

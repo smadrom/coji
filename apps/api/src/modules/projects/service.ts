@@ -11,7 +11,13 @@
  * ownership invariant (projects.user_id == caller) is enforced in one place.
  */
 import type { Storyboard } from '@coji/shared/storyboard';
-import { defaultVoiceId, localeForStyle, resolveGender, resolveStyle } from '@coji/shared/style';
+import {
+  defaultVoiceIdForProvider,
+  localeForStyle,
+  resolveGender,
+  resolveStyle,
+} from '@coji/shared/style';
+import { env } from '../../env.ts';
 import { type AuthContext, assertOwner } from '../auth/context.ts';
 import type { ProjectState } from './fsm.ts';
 import type {
@@ -253,7 +259,7 @@ export function resolveProjectDefaults(input: CreateProjectInput): {
   const style = resolveStyle(input.style).id;
   const locale = input.locale ?? localeForStyle(style);
   const gender = resolveGender(input.gender ?? resolveStyle(style).defaultGender);
-  const voiceId = input.voiceId ?? defaultVoiceId(locale, gender);
+  const voiceId = input.voiceId ?? defaultVoiceIdForProvider(env.animationProvider, locale, gender);
   return { style, locale, gender, voiceId };
 }
 

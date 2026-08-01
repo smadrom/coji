@@ -85,6 +85,12 @@ export const env = {
   // short scripts are the real levers; CI/e2e cost-safety is the Noop seam.
   heygenResolution: str('HEYGEN_RESOLUTION', '720p'),
 
+  // fal.ai (ANIMATION_PROVIDER=kling): Kling TTS + Kling AI Avatar v2.
+  // KLING_AVATAR_MODEL is the cost/quality lever: v2/standard (default,
+  // $0.0562/s) or v2/pro ($0.115/s). Empty → provider default (standard).
+  falApiKey: str('FAL_KEY', ''),
+  klingAvatarModel: str('KLING_AVATAR_MODEL', ''),
+
   // S3 / R2 — only read when STORAGE_PROVIDER=s3.
   // TTL floor: 1 800 s (30 min) per M2 provider-fetch-window constraint.
   s3Endpoint: str('S3_ENDPOINT', ''),
