@@ -17,6 +17,10 @@ import pkg from '../package.json' with { type: 'json' };
 import { getProviders } from './config/providers.ts';
 import { db } from './db/index.ts';
 import { env } from './env.ts';
+import { createDbAdProduction } from './modules/ads/production.ts';
+import { createDbAdsRepository } from './modules/ads/repository.ts';
+import { adsRoutes } from './modules/ads/routes.ts';
+import { createAdsService } from './modules/ads/service.ts';
 import { aiRoutes } from './modules/ai/routes.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { getPaymentProvider } from './modules/billing/provider.ts';
@@ -57,6 +61,9 @@ const projectsService = createProjectsService(
 // prod as Noop) + the credit-ledger top-up bridge.
 const billingService = createBillingService({ db, provider: getPaymentProvider() });
 
+// GCO ad-mode: avatar library + briefs with compliance lint + V1/V2 production.
+const adsService = createAdsService(createDbAdsRepository(), createDbAdProduction());
+
 export const app = new Elysia()
   .use(cors())
   .use(
@@ -72,6 +79,7 @@ export const app = new Elysia()
           { name: 'system', description: 'Health & meta' },
           { name: 'auth', description: 'Authentication (Better Auth)' },
           { name: 'projects', description: 'Project lifecycle' },
+          { name: 'ads', description: 'GCO ad production (avatars + briefs)' },
           { name: 'mcp', description: 'Model Context Protocol tools' },
         ],
       },
@@ -87,6 +95,7 @@ export const app = new Elysia()
   .use(aiRoutes())
   .use(projectsRoutes(projectsService))
   .use(voicesRoutes())
+  .use(adsRoutes(adsService))
   .use(runnerRoutes())
   .use(heygenWebhookRoutes({ db, providers: getProviders }))
   .use(billingRoutes({ service: billingService, webhookSecret: env.paymentsWebhookSecret }))
