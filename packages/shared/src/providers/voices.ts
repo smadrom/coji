@@ -72,6 +72,7 @@ export class KlingStaticVoicesProvider implements VoicesProvider {
       name: v.name,
       locale: 'en-US',
       gender: v.gender,
+      previewUrl: v.previewUrl,
     }));
   }
 }

@@ -21,7 +21,7 @@ const ANIMATION_JOB: ClaimedJob = {
     clipId: 'clip-1',
     frameId: 'frame-1',
     frameRef: 'frames/proj-1/frame-0.jpg',
-    audio: { mode: 'tts', script: 'hi', voiceId: 'reader_en_m-v1' },
+    audio: { mode: 'tts', script: 'hi', voiceId: 'oversea_male1' },
   },
 };
 

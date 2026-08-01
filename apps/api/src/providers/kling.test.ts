@@ -13,7 +13,7 @@ import {
 
 const FAKE_KEY = 'fal-test-key';
 const FRAME_REF = 'frames/proj-1/frame-0.jpg';
-const TTS_AUDIO = { mode: 'tts' as const, script: 'Hello there', voiceId: 'reader_en_m-v1' };
+const TTS_AUDIO = { mode: 'tts' as const, script: 'Hello there', voiceId: 'oversea_male1' };
 const MP3_BYTES = new Uint8Array([0xff, 0xfb, 0x90, 0x00]);
 const AVATAR_MODEL = 'fal-ai/kling-video/ai-avatar/v2/standard';
 const TTS_MODEL = 'fal-ai/kling-video/v1/tts';

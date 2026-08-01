@@ -173,9 +173,13 @@ function chunkEven<T>(items: T[], n: number): T[][] {
 
 // ---------------------------------------------------------------------------
 // Kling TTS voices (fal.ai `fal-ai/kling-video/v1/tts`) — curated en subset.
-// Kling TTS speaks only zh/en, so ru-RU stays HeyGen-only. Ids/genders to be
-// confirmed by a live run of apps/api/scripts/verify-kling-voices.ts (needs
-// FAL_KEY); see docs/api-verification.md.
+// Kling TTS speaks only zh/en, so ru-RU stays HeyGen-only.
+// LIVE-VERIFIED 2026-08-01 (see docs/api-verification.md): 45/47 doc-enum ids
+// are alive; the en-marked female ids are DEAD ("Voice id not found"), so the
+// catalog is currently en-MALE only — the female default temporarily points at
+// a male voice. Follow-up: pick an en female by ear (zh voices can read
+// English; previews via apps/api/scripts/verify-kling-voices.ts) or clone one
+// via fal's create-voice.
 // ---------------------------------------------------------------------------
 
 export interface KlingVoice {
@@ -186,54 +190,52 @@ export interface KlingVoice {
   gender: Gender;
   /** One-line UI description. */
   description: string;
+  /** Static preview clip under apps/web/public (regenerate via the verify script). */
+  previewUrl?: string;
 }
 
 export const KLING_VOICES: KlingVoice[] = [
-  {
-    id: 'commercial_lady_en_f-v1',
-    name: 'Commercial Lady',
-    gender: 'female',
-    description: 'Polished English female, ad-read style',
-  },
-  {
-    id: 'reader_en_m-v1',
-    name: 'Reader',
-    gender: 'male',
-    description: 'Neutral English male narrator',
-  },
   {
     id: 'oversea_male1',
     name: 'Oversea Male',
     gender: 'male',
     description: 'General English male',
+    previewUrl: '/voices/kling/oversea_male1.mp3',
   },
   {
     id: 'uk_boy1',
     name: 'UK Boy',
     gender: 'male',
     description: 'Young English (UK) male',
+    previewUrl: '/voices/kling/uk_boy1.mp3',
   },
   {
     id: 'uk_man2',
     name: 'UK Man',
     gender: 'male',
     description: 'Adult English (UK) male',
+    previewUrl: '/voices/kling/uk_man2.mp3',
   },
   {
     id: 'uk_oldman3',
     name: 'UK Old Man',
     gender: 'male',
     description: 'Senior English (UK) male',
+    previewUrl: '/voices/kling/uk_oldman3.mp3',
   },
 ];
 
 /** Ids accepted by the Kling provider (fail-fast validation at submit). */
 export const KLING_VOICE_IDS: string[] = KLING_VOICES.map((v) => v.id);
 
-/** Default kling voice per gender (en). */
+/**
+ * Default kling voice per gender. ⚠️ No live en female exists on fal today, so
+ * the female default TEMPORARILY points at the male default (see the catalog
+ * comment above).
+ */
 export const KLING_VOICE_DEFAULTS: Record<Gender, string> = {
-  female: 'commercial_lady_en_f-v1',
-  male: 'reader_en_m-v1',
+  female: 'oversea_male1', // TEMP: no live en female — see catalog comment
+  male: 'oversea_male1',
 };
 
 /**

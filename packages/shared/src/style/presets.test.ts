@@ -94,9 +94,11 @@ describe('Kling voice catalog', () => {
     }
   });
 
-  it('has at least one voice per gender', () => {
-    expect(KLING_VOICES.some((v) => v.gender === 'female')).toBe(true);
-    expect(KLING_VOICES.some((v) => v.gender === 'male')).toBe(true);
+  it('is currently en-male only (fal has no live en female — live-verified)', () => {
+    // 2026-08-01 sweep: both en-marked female ids are dead upstream. When an en
+    // female is added back, restore the per-gender coverage assertion.
+    expect(KLING_VOICES.length).toBeGreaterThan(0);
+    expect(KLING_VOICES.every((v) => v.gender === 'male')).toBe(true);
   });
 });
 
