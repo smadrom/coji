@@ -231,7 +231,10 @@ export class KlingAnimationProvider implements AnimationProvider {
     if (res.ok) return;
     // 429 and 5xx are transient — runner retries with backoff, no refund yet
     if (res.status === 429 || res.status >= 500) {
-      throw new KlingRetryableError(`fal ${context} returned ${res.status} (retryable)`, res.status);
+      throw new KlingRetryableError(
+        `fal ${context} returned ${res.status} (retryable)`,
+        res.status,
+      );
     }
     // 4xx (other than 429) are terminal — job fails, hold is refunded
     let detail = '';
