@@ -21,7 +21,7 @@ See **[[Avatars-Voices]]** for what was built + the `test:true` correction ([[Go
 Still open from this area:
 - [ ] **VO generation (LLM)** — generate the script in the target language from the prompt (OpenRouter chat, like the shot planner), instead of falling back to the prompt when none is entered. The split (`splitScriptForFrames`) is already in place.
 - [ ] **Persistent HeyGen Photo Avatars** (`/v2/photo_avatar`, Phase 2) for cross-clip identity (behind a flag).
-- [ ] **Voice picker UI** — let the user pick a specific voice / preview (`GET /v2/voices`) instead of only the locale+gender default.
+- [~] **Voice picker UI** — backed by `GET /v2/voices`; the catalog follows `ANIMATION_PROVIDER` (kling → curated en `KLING_VOICES`, else HeyGen standard voices). Remaining: live-verify kling voice ids + preview audio (`apps/api/scripts/verify-kling-voices.ts` needs FAL_KEY).
 - [x] **ru-RU voices**: verified with a real `ru-RU`/female submit at 720p; the generated talking-head clip spoke Russian.
 - [x] **Terminally-failed clip no longer hangs the project.** Was: `clips_ready` required all clips, so one terminal failure (e.g. a face-less shot) stranded the project in `animating` forever. Now **settle-based**: advance once every clip is settled — `clips_ready` if at least one succeeded, `failed` if all failed ([transition-policy.ts](../../apps/api/src/modules/jobs/transition-policy.ts)).
 - [ ] **Face-less shots waste a clip (avatar_iv).** The default storyboard's `over-the-shoulder` (back of head) reliably fails HeyGen `400 "no face detected"` → that one clip is lost (refunded) and the final video has 3 clips not 4. Drop face-less presets from the default storyboard, or detect/skip them before submitting (don't spend a hold on a clip that can't animate).
@@ -51,6 +51,9 @@ Most of the prior "UX & usability gaps" below were closed by this + the editor/e
 - [ ] **Native-portrait image generation.** 9:16 is currently cover-crop of ~16:9 clips (center-crop can clip head/shoulders on tight framing). For true full-frame portrait, generate the 4 frames vertically — `image-grid` geometry (the 2×2 contact sheet) + a portrait prompt + HeyGen portrait source. Bigger change; requires image regen.
 - [ ] **Gate animation estimate is per-4, not per-N.** `continueToAnimating` prices `ANIMATION_CLIP_COUNT` (4) for the pre-flight balance check, but `enqueueAnimation` charges `per_clip × N`. Safe (enqueue re-checks + holds the real N), but the gate figure is wrong for N≠4 — unify on the composition's N.
 - [ ] **`ClipViewSchema.sourceFrameId` is optional + round-robin fallback** for legacy clips that predate it — fine, but a backfill or always-populate would let the composer drop the fallback.
+- [ ] **fal/Kling webhook fast path.** Kling results arrive via reconciler polling only; fal supports `webhookUrl` on submit — wire it like the HeyGen receiver for a faster path.
+- [ ] **Kling avatar quality lever per project.** `KLING_AVATAR_MODEL` is global; expose standard/pro as a project quality flag (like draft/max for images).
+- [ ] **Live-verify kling voices** (`verify-kling-voices.ts`) once FAL_KEY exists; trim `KLING_VOICES` + add `previewUrl`s.
 
 ## UX & usability gaps (prioritised review — mostly SHIPPED, kept for history)
 

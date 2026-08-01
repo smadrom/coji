@@ -22,6 +22,12 @@ image-to-video (talking avatar). `submit(input) → {externalId}` then async res
 |---|---|---|
 | `noop` (default) | `NoopAnimationProvider` | deterministic, synchronously resolvable |
 | `heygen` | `apps/api/src/providers/heygen.ts` | HeyGen **v3** (`X-Api-Key`). Upload frame bytes → `POST /v3/assets` → `POST /v3/videos` `{type:image, image:{type:asset_id}, AUDIO, callback_url, callback_id}`. ⚠️ **No `engine`/`motion_prompt`** for `type:image` (only `type:avatar`). Audio required: tts `script`+`voice_id` (`GET /v3/voices`) or `audio_url`. 429/5xx = retryable (no refund); 4xx = terminal. Webhook helpers: signature verify + `callback_id`→`provider_jobs.id`. |
+| `kling` | `apps/api/src/providers/kling.ts` | Kling via **fal.ai** (`Authorization: Key $FAL_KEY`, `https://queue.fal.run`). Two jobs composed inside `submit()`: **Kling TTS** (`fal-ai/kling-video/v1/tts`, text + curated en `voice_id` → mp3, cached in storage under `tts/kling/<sha256>.mp3` so retries never re-pay) → **Kling AI Avatar v2** (`fal-ai/kling-video/ai-avatar/v2/standard`, signed `image_url` + `audio_url` → talking-head video). Polling-only — the reconciler resolves results (no webhook). 429/5xx = retryable; other 4xx = terminal. |
+
+> **Kling speaks zh/en only** (TTS `voice_language` enum). ru-RU requires `ANIMATION_PROVIDER=heygen`.
+> Voices: curated en catalog `KLING_VOICES` (`@coji/shared/style`) — the voices service + project
+> voice default follow `ANIMATION_PROVIDER`. Cost: TTS sub-cent/clip; avatar per second —
+> `v2/standard` $0.0562/s, `v2/pro` $0.115/s (env `KLING_AVATAR_MODEL` lever).
 
 > HeyGen "v4/v5" don't exist — those are engine names (`avatar_iv`/`avatar_v`). v1/v2 sunset 2026-10-31.
 > Free Avatar IV credits are limited (≈3); a 4-clip project needs 4.
