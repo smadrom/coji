@@ -5,8 +5,10 @@ FROM oven/bun:${BUN_VERSION}-alpine AS runtime
 WORKDIR /app
 
 # ffmpeg — required by the export render (RENDER_PROVIDER=ffmpeg): trims +
-# concatenates the already-rendered clips into the final mp4.
-RUN apk add --no-cache ffmpeg
+# concatenates the already-rendered clips into the final mp4. ttf-freefont
+# gives fontconfig at least one resolvable font — the ad overlays' drawtext /
+# ASS subtitles fail without any font ('Roboto' substitutes to FreeSans).
+RUN apk add --no-cache ffmpeg ttf-freefont
 
 # Full workspace manifest graph + lockfile, install IN-STAGE (devDeps incl
 # drizzle-kit are needed for db:migrate; bun nests some workspace deps so a

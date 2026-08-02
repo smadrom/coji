@@ -18,6 +18,7 @@ import {
   type StorageProvider,
 } from '@coji/shared/providers';
 import { env } from '../env.ts';
+import { resolveFfmpegPath } from '../providers/ffmpeg-bin.ts';
 import { FfmpegRenderProvider } from '../providers/ffmpeg-render.ts';
 import { GeminiImageProvider } from '../providers/gemini.ts';
 import { HeyGenAnimationProvider } from '../providers/heygen.ts';
@@ -76,9 +77,10 @@ function resolveRender(): RenderProvider {
     case 'noop':
       return new NoopRenderProvider();
     case 'ffmpeg':
-      // Real export = trim + concat the already-rendered clips via ffmpeg
-      // (needs the `ffmpeg` binary on PATH — installed in the api image).
-      return new FfmpegRenderProvider();
+      // Real export = trim + concat the already-rendered clips via ffmpeg.
+      // Binary: FFMPEG_PATH env → PATH (apk in the Docker image) → the
+      // project-local ffmpeg-static binary (./ffmpeg-bin.ts).
+      return new FfmpegRenderProvider({ ffmpegPath: resolveFfmpegPath() });
     case 'remotion-local':
       // Real local Remotion render (P4.a). Requires Chromium on the host.
       // @remotion/bundler + @remotion/renderer are lazy-imported by the
