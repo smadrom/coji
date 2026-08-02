@@ -35,6 +35,7 @@ interface ParsedScene {
  */
 import { relations } from 'drizzle-orm';
 import {
+  bigserial,
   boolean,
   doublePrecision,
   index,
@@ -310,6 +311,13 @@ export const creditLedger = pgTable(
   'credit_ledger',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    /**
+     * Monotonic append order. `balance()` reads the LATEST entry ordered by
+     * this column: `created_at` ties inside one transaction (now() is the
+     * transaction timestamp) and the uuid PK does not order by insertion, so
+     * ordering by (created_at, id) picked a RANDOM same-tx entry.
+     */
+    seq: bigserial('seq', { mode: 'number' }),
     userId: text('user_id').notNull(),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
     stage: text('stage'),

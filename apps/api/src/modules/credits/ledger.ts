@@ -39,7 +39,9 @@ export async function balance(tx: Tx, userId: string): Promise<number> {
     .select({ balanceAfter: creditLedger.balanceAfter })
     .from(creditLedger)
     .where(eq(creditLedger.userId, userId))
-    .orderBy(desc(creditLedger.createdAt), desc(creditLedger.id))
+    // seq is the append order (created_at ties within one transaction and the
+    // uuid PK does not order by insertion).
+    .orderBy(desc(creditLedger.seq))
     .limit(1);
   return rows[0]?.balanceAfter ?? 0;
 }
