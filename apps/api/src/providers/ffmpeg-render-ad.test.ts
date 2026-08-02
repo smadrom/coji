@@ -137,13 +137,15 @@ describe('FfmpegRenderProvider ad overlays (argv assertions)', () => {
   test('full overlay: extra inputs, subtitles, ticker, amix music, end card, ui overlay', async () => {
     await writeFile(argvFile, '[]');
     const provider = makeProvider();
-    await provider.render({
+    const result = await provider.render({
       clips: [{ videoUrl: `${base}/a.mp4` }, { videoUrl: `${base}/b.mp4` }],
       fps: 30,
       width: 640,
       height: 360,
       adOverlay: overlay(),
     });
+    // Untrimmed clips → end-card frames are NOT added; fallback is 8s * 30fps.
+    expect(result.durationInFrames).toBe(240);
     const argv = await readArgv();
     const fc = argv[argv.indexOf('-filter_complex') + 1] ?? '';
 
@@ -172,7 +174,7 @@ describe('FfmpegRenderProvider ad overlays (argv assertions)', () => {
   test('trims still apply in the ad path (seconds = frames / fps)', async () => {
     await writeFile(argvFile, '[]');
     const provider = makeProvider();
-    await provider.render({
+    const result = await provider.render({
       clips: [{ videoUrl: `${base}/a.mp4`, startFrom: 15, endAt: 60 }],
       fps: 30,
       width: 640,
@@ -183,6 +185,8 @@ describe('FfmpegRenderProvider ad overlays (argv assertions)', () => {
         endCard: { slogan: 's', durationS: 4 },
       }),
     });
+    // Trimmed 45 frames + 4s end card (120) = 165.
+    expect(result.durationInFrames).toBe(165);
     const argv = await readArgv();
     const fc = argv[argv.indexOf('-filter_complex') + 1] ?? '';
     expect(fc).toContain('trim=start=0.500:end=2.000');

@@ -355,7 +355,10 @@ export class FfmpegRenderProvider implements RenderProvider {
           },
           fontName: this.#fontName,
         });
-        totalFrames += Math.round(overlay.endCard.durationS * fps);
+        // End-card frames only count on top of REAL trimmed frames — with
+        // untrimmed clips totalFrames stays 0 so the fallback below yields
+        // expectedDurationSeconds * fps (clips + end card), not end-card-only.
+        if (totalFrames > 0) totalFrames += Math.round(overlay.endCard.durationS * fps);
       }
 
       // 3) Render.
