@@ -162,11 +162,14 @@ export function buildAdFilterGraph(args: {
   parts.push('[abase]aresample=48000,aformat=channel_layouts=stereo[an]');
 
   // UI-template overlays (fullscreen PNG + the auto-filled amount).
+  // shortest=1 on every overlay: the looped image inputs (-loop 1 -t totalS)
+  // are LONGER than the main stream, and framesync would otherwise stretch the
+  // output to the secondary's length (real-ffmpeg smoke test caught +100%).
   let cur = 'vbase';
   overlay.uiOverlays.forEach((o, j) => {
     const tIn = assets.templateInputIndices[j];
     const enable = `enable='between(t,${o.from.toFixed(3)},${o.to.toFixed(3)})'`;
-    parts.push(`[${cur}][${tIn}:v]overlay=0:0:${enable}[u${j}img]`);
+    parts.push(`[${cur}][${tIn}:v]overlay=0:0:${enable}:shortest=1[u${j}img]`);
     parts.push(
       `[u${j}img]drawtext=textfile=${quotedFilterPath(assets.amountPaths[j]!)}:` +
         `font='${font}':fontcolor=white:fontsize=${o.region.fontSize}:` +
@@ -182,7 +185,7 @@ export function buildAdFilterGraph(args: {
   const ec = overlay.endCard.durationS;
   parts.push(`color=c=${END_CARD_BG}:s=${w}x${h}:d=${ec}:r=${fps},format=yuv420p[ecbg]`);
   if (assets.iconInputIndex != null) {
-    parts.push(`[ecbg][${assets.iconInputIndex}:v]overlay=(W-w)/2:(H-h)/2-240[ec1]`);
+    parts.push(`[ecbg][${assets.iconInputIndex}:v]overlay=(W-w)/2:(H-h)/2-240:shortest=1[ec1]`);
   } else {
     parts.push('[ecbg]null[ec1]');
   }
