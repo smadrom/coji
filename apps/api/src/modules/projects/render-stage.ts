@@ -1,3 +1,4 @@
+import type { RenderAdOverlay } from '@coji/shared/providers';
 import { VIDEO_HEIGHT, VIDEO_WIDTH } from '@coji/shared/video';
 /**
  * Render/export-stage wiring (P4 / task #20).
@@ -26,10 +27,11 @@ import { VIDEO_HEIGHT, VIDEO_WIDTH } from '@coji/shared/video';
  * Idempotent: a second export while a render job for the current render_attempt
  * is still open is a no-op (returns the existing job).
  */
-import { eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { db as defaultDb } from '../../db/index.ts';
 import { clips, frames, projects, providerJobs, renders } from '../../db/tables.ts';
 import { env } from '../../env.ts';
+import { loadAdOverlayForProject } from '../ads/ad-overlay.ts';
 import { type AuthContext, assertOwner } from '../auth/context.ts';
 import { balance, placeHold } from '../credits/ledger.ts';
 import { stageHoldCredits } from '../credits/stage-prices.ts';
@@ -90,6 +92,9 @@ type CompletedClipRow = {
   videoUrl: string;
   trimStartFrame: number | null;
   trimEndFrame: number | null;
+  // Ad-mode overlay inputs (per-clip VO line + real provider duration).
+  script: string;
+  durationSeconds: number | null;
 };
 
 /** Effective trim for a clip: explicit request trim → persisted → none (full). */
@@ -108,7 +113,7 @@ function resolveTrim(
 
 async function buildComposition(
   db: AnyDb,
-  project: { id: string; audioUrl: string | null },
+  project: { id: string; audioUrl: string | null; adBriefId: string | null },
   trims?: { startFrom: number; endAt: number }[],
   selection?: { clipId: string; startFrom?: number; endAt?: number }[],
 ): Promise<{
@@ -117,6 +122,7 @@ async function buildComposition(
   fps: number;
   width: number;
   height: number;
+  adOverlay?: RenderAdOverlay;
 }> {
   // Clips joined to frames so they come back in frame order (idx 0–3).
   const rows = await db
@@ -127,11 +133,15 @@ async function buildComposition(
       status: clips.status,
       trimStartFrame: clips.trimStartFrame,
       trimEndFrame: clips.trimEndFrame,
+      script: clips.script,
+      durationSeconds: clips.durationSeconds,
     })
     .from(clips)
     .innerJoin(frames, eq(clips.frameId, frames.id))
     .where(eq(frames.projectId, project.id))
-    .orderBy(frames.idx);
+    // Stable order: frame idx first (UGC storyboard order), then the clip's own
+    // order_idx — ad projects animate ONE frame, so frame idx alone is a tie.
+    .orderBy(frames.idx, clips.orderIdx);
 
   const ready: CompletedClipRow[] = rows.filter(
     (r: { videoUrl: string | null; status: string }) => r.videoUrl && r.status === 'completed',
@@ -173,6 +183,26 @@ async function buildComposition(
     );
   }
 
+  // GCO ad-mode: attach the overlay built from the brief + the REAL clip
+  // timeline (provider durations + trims). Explicit clip selections (E1
+  // reorder/delete) skip the overlay — the beat↔clip positional mapping is
+  // undefined for them (documented limitation; ad exports use default order).
+  let adOverlay: RenderAdOverlay | undefined;
+  if (project.adBriefId && selection == null) {
+    const loaded = await loadAdOverlayForProject(db, {
+      briefId: project.adBriefId,
+      clips: ready.map((r) => ({
+        script: r.script,
+        durationSeconds: r.durationSeconds,
+        trimStartFrame: r.trimStartFrame,
+        trimEndFrame: r.trimEndFrame,
+      })),
+      requestTrims: trims,
+      sign: (key) => clipBrowserUrl(key),
+    });
+    if (loaded) adOverlay = loaded;
+  }
+
   return {
     clips: clipInputs,
     fps: CLIP_FPS,
@@ -180,6 +210,7 @@ async function buildComposition(
     width: VIDEO_WIDTH,
     height: VIDEO_HEIGHT,
     ...(project.audioUrl ? { audioUrl: project.audioUrl } : {}),
+    ...(adOverlay ? { adOverlay } : {}),
   };
 }
 
@@ -290,11 +321,12 @@ export async function enqueueExport(
 }
 
 /**
- * Latest render status + output_url for a project (web editor polls/downloads).
- * `output_url` is normally a storage KEY → re-signed FRESH to a SAME-ORIGIN
- * `/files` URL here (cross-origin `<video>` is blocked by Brave; see Gotcha #13)
- * so the done screen plays + downloads the final cut in-app. A legacy absolute
- * URL (old rows that stored a presigned R2 URL) is passed through unchanged.
+ * Latest render status + output_url for a project (web editor polls/downloads)
+ * + the failureMessage of the latest render job (structured tech-QC JSON for
+ * ad renders, plain text otherwise — the web parses it). `output_url` is
+ * normally a storage KEY → re-signed FRESH to a SAME-ORIGIN `/files` URL here
+ * (cross-origin `<video>` is blocked by Brave; see Gotcha #13). A legacy
+ * absolute URL is passed through unchanged.
  */
 export async function getProjectRender(
   db: AnyDb,
@@ -307,9 +339,22 @@ export async function getProjectRender(
     .orderBy(renders.createdAt);
   const latest = rows[rows.length - 1];
   if (!latest) return null;
+
+  const jobRows = await db
+    .select({ result: providerJobs.result })
+    .from(providerJobs)
+    .where(and(eq(providerJobs.projectId, projectId), eq(providerJobs.kind, 'render')))
+    .orderBy(desc(providerJobs.createdAt))
+    .limit(1);
+  const failureMessage =
+    typeof jobRows[0]?.result?.failureMessage === 'string'
+      ? (jobRows[0].result.failureMessage as string)
+      : null;
+
   return {
     status: latest.status,
     outputUrl: latest.outputUrl ? renderEditorUrl(latest.outputUrl) : latest.outputUrl,
+    failureMessage,
   } as RenderStatusDto;
 }
 

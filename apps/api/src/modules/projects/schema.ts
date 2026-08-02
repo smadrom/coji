@@ -267,7 +267,12 @@ export const ProjectViewSchema = t.Object({
   // Latest render status + output URL (null until an export has been run).
   render: t.Optional(
     t.Union([
-      t.Object({ status: ChildStatusSchema, outputUrl: t.Union([t.String(), t.Null()]) }),
+      t.Object({
+        status: ChildStatusSchema,
+        outputUrl: t.Union([t.String(), t.Null()]),
+        // Latest render job's failure message (structured QC JSON for ad renders).
+        failureMessage: t.Optional(t.Union([t.String(), t.Null()])),
+      }),
       t.Null(),
     ]),
   ),
@@ -446,6 +451,8 @@ export type ExportResponseDto = Static<typeof ExportResponseSchema>;
 export const RenderStatusSchema = t.Object({
   status: ChildStatusSchema,
   outputUrl: t.Union([t.String(), t.Null()]),
+  // Latest render job's failure message (structured QC JSON for ad renders).
+  failureMessage: t.Optional(t.Union([t.String(), t.Null()])),
 });
 export type RenderStatusDto = Static<typeof RenderStatusSchema>;
 

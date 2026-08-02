@@ -1,4 +1,4 @@
-import type { Providers } from '@coji/shared/providers';
+import type { Providers, RenderComposition } from '@coji/shared/providers';
 import type { Storyboard } from '@coji/shared/storyboard';
 import { getStylePreset } from '@coji/shared/style';
 /**
@@ -25,6 +25,7 @@ import { planShots } from '../projects/shot-planner.ts';
 import { type ApplyResult, type DbLike, applyJobResult } from './apply-job-result.ts';
 import { persistClip } from './clip-storage.ts';
 import { leaseExpiry } from './lease.ts';
+import { type QcFailure, qcExpectationFor, runRenderQc } from './render-qc.ts';
 
 /**
  * Outcome of executing a claimed job:
@@ -45,6 +46,8 @@ export interface RunnerOptions {
   leaseTtlMs: number;
   /** Provider bundle (Noop fakes in CI/dev). */
   providers: Providers;
+  /** Test seam for the ad-render tech QC (default: the real ffprobe-based QC). */
+  runQc?: typeof runRenderQc;
 }
 
 export interface ClaimedJob {
@@ -133,7 +136,26 @@ export async function claimNextJob(
  * an external id immediately (and its fetchResult resolves completed), so the
  * deferred path still converges in tests via the reconciler/webhook.
  */
-export async function executeJob(job: ClaimedJob, providers: Providers): Promise<ExecuteOutcome> {
+/** Bound on the ad-render tech-QC probe — a hung ffprobe must not hang the render step. */
+const QC_TIMEOUT_MS = 60_000;
+
+/**
+ * Race a promise against a timeout; the timer is always cleared afterwards.
+ * Promise.race subscribes to both, so the loser's late rejection stays handled.
+ */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`tech QC timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+export async function executeJob(
+  job: ClaimedJob,
+  providers: Providers,
+  deps?: { runQc?: typeof runRenderQc },
+): Promise<ExecuteOutcome> {
   switch (job.kind) {
     case 'image': {
       const basePrompt = String(job.payload.prompt ?? '');
@@ -241,8 +263,55 @@ export async function executeJob(job: ClaimedJob, providers: Providers): Promise
     }
 
     case 'render': {
-      const composition = (job.payload.composition as never) ?? { clips: [] };
+      const composition = (job.payload.composition as RenderComposition | undefined) ?? {
+        clips: [],
+      };
       const out = await providers.render.render(composition);
+      // GCO ad-mode: deterministic tech QC of the rendered file BEFORE
+      // storing (spec «Тех. QC»). A QC failure settles like any render
+      // failure — renders.status='failed', the hold refunded by
+      // applyJobResult — with a STRUCTURED failureMessage
+      // (JSON [{rule, expected, actual}]).
+      const overlay = composition.adOverlay;
+      if (overlay) {
+        const runQc = deps?.runQc ?? runRenderQc;
+        let failures: QcFailure[];
+        try {
+          failures = await withTimeout(
+            runQc(out.bytes, qcExpectationFor(composition, overlay)),
+            QC_TIMEOUT_MS,
+          );
+        } catch (err) {
+          // runRenderQc THROWS when the probe itself cannot run (binary
+          // missing → spawn error, temp-file error) — and the timeout above
+          // rejects on a hung probe. Both map to a probe_failed-style failed
+          // result, never an unhandled runner exception.
+          return {
+            kind: 'apply',
+            result: {
+              status: 'failed',
+              failureMessage: JSON.stringify([
+                {
+                  rule: 'probe_failed',
+                  expected: 'ffprobe/ffmpeg probe completes',
+                  actual: err instanceof Error ? err.message : String(err),
+                },
+              ]),
+              attempt: job.attempts,
+            },
+          };
+        }
+        if (failures.length > 0) {
+          return {
+            kind: 'apply',
+            result: {
+              status: 'failed',
+              failureMessage: JSON.stringify(failures),
+              attempt: job.attempts,
+            },
+          };
+        }
+      }
       const key = `projects/${job.projectId}/renders/${job.attempts}`;
       await providers.storage.put(key, out.bytes, out.contentType);
       // Persist the durable storage KEY (NOT a short-lived signed/absolute URL),
@@ -277,7 +346,7 @@ export async function runOnce(db: RunnerDb, opts: RunnerOptions): Promise<string
 
   let outcome: ExecuteOutcome;
   try {
-    outcome = await executeJob(job, opts.providers);
+    outcome = await executeJob(job, opts.providers, { runQc: opts.runQc });
   } catch (err) {
     outcome = {
       kind: 'apply',
