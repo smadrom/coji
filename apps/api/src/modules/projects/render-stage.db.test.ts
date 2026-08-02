@@ -38,6 +38,7 @@ import {
   applyMigrations,
   hasTestDb,
   openTestDb,
+  rejectionOf,
   truncateAll,
 } from '../../db/testing.ts';
 import { balance } from '../credits/ledger.ts';
@@ -114,7 +115,7 @@ describe.skipIf(!RUN)('P4 export/render stage (DB-backed)', () => {
     const [job] = await db.select().from(providerJobs).where(eq(providerJobs.id, jobId));
     expect(job!.kind).toBe('render');
     expect(job!.status).toBe('pending');
-    expect(job!.idempotencyKey).toBe(`${project.id}:0`);
+    expect(job!.idempotencyKey).toBe(`render:${project.id}:0`);
     // Composition inputProps carry the 4 clip URLs.
     const composition = (job!.payload as { composition: { clips: { videoUrl: string }[] } })
       .composition;
@@ -127,9 +128,10 @@ describe.skipIf(!RUN)('P4 export/render stage (DB-backed)', () => {
 
   test('insufficient balance is rejected before any hold/job', async () => {
     const project = await seedClipsReady(RENDER_PRICE - 1);
-    await expect(enqueueExport(db, { caller, projectId: project.id })).rejects.toBeInstanceOf(
-      InsufficientCreditsError,
-    );
+    // rejectionOf, not expect().rejects: the promise depends on postgres-js
+    // socket I/O, which bun:test's .rejects event-loop block can deadlock.
+    const err = await rejectionOf(enqueueExport(db, { caller, projectId: project.id }));
+    expect(err).toBeInstanceOf(InsufficientCreditsError);
     const jobs = await db.select().from(providerJobs).where(eq(providerJobs.projectId, project.id));
     expect(jobs).toHaveLength(0);
   });
@@ -171,6 +173,7 @@ describe.skipIf(!RUN)('P4 export/render stage (DB-backed)', () => {
       status: 'completed',
       videoUrl: 'https://cdn/clip-0.mp4',
       durationSeconds: 2.5,
+      orderIdx: 0, // getProjectClips keys idx off the clip's order_idx (composer)
     });
     // Frame 1: no duration → durationInFrames omitted.
     const [f1] = await db
@@ -181,6 +184,7 @@ describe.skipIf(!RUN)('P4 export/render stage (DB-backed)', () => {
       frameId: f1!.id,
       status: 'completed',
       videoUrl: 'https://cdn/clip-1.mp4',
+      orderIdx: 1,
     });
 
     const views = await getProjectClips(db, project!.id);

@@ -200,15 +200,17 @@ describe.skipIf(!RUN)('P3 animation stage (DB-backed)', () => {
     const allFrames = await db.select().from(frames).where(eq(frames.projectId, project.id));
 
     // Submit-only (no resolve) keeps the project in `animating` with clips
-    // pending — the window in which a frame can be retried.
-    while (
-      (await runOnce(db as unknown as RunnerDb, {
+    // pending — the window in which a frame can be retried. Claim exactly the
+    // 4 enqueued jobs, one per runOnce: a while-drain would over-claim because
+    // the runner RELEASES the lease on the deferred (submit-accepted) path, so
+    // the next claim would re-claim the same job and resolve it via the Noop
+    // provider's fetchResult (which returns completed).
+    for (let i = 0; i < 4; i++) {
+      await runOnce(db as unknown as RunnerDb, {
         instanceId: 'i',
         leaseTtlMs: 60_000,
         providers,
-      })) !== null
-    ) {
-      /* submit all */
+      });
     }
     const [p0] = await db.select().from(projects).where(eq(projects.id, project.id));
     expect(p0!.status).toBe('animating');
@@ -227,14 +229,14 @@ describe.skipIf(!RUN)('P3 animation stage (DB-backed)', () => {
     const project = await seedReadyProject();
     await enqueueAnimation(db, { caller, projectId: project.id });
     // Submit pass only (no resolution) — simulates webhooks never arriving.
-    while (
-      (await runOnce(db as unknown as RunnerDb, {
+    // Exactly 4 claims (see the retry test above for why a while-drain would
+    // re-claim + resolve the just-submitted jobs).
+    for (let i = 0; i < 4; i++) {
+      await runOnce(db as unknown as RunnerDb, {
         instanceId: 'i',
         leaseTtlMs: 60_000,
         providers,
-      })) !== null
-    ) {
-      /* submit all */
+      });
     }
     let clipRows = await db.select().from(clips);
     expect(clipRows.every((c) => c.status === 'pending')).toBe(true);

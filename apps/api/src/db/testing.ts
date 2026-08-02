@@ -41,6 +41,24 @@ export async function applyMigrations(db: TestDb): Promise<void> {
   await migrate(db, { migrationsFolder: `${import.meta.dir}/../../drizzle` });
 }
 
+/**
+ * Await a promise's REJECTION and return the thrown value (undefined when it
+ * resolved). Use this instead of `await expect(p).rejects.*` in DB-backed
+ * tests: bun:test's `.rejects`/`.resolves` blocks the event loop waiting for a
+ * pending promise (oven-sh/bun#14950, oven-sh/bun#25181), which starves the
+ * postgres-js socket I/O the promise itself depends on — a deadlock that
+ * surfaces as a 5 s test timeout followed by `write CONNECTION_DESTROYED`.
+ * Materialising the rejection with a plain await keeps the event loop free.
+ */
+export async function rejectionOf(p: Promise<unknown>): Promise<unknown> {
+  try {
+    await p;
+    return undefined;
+  } catch (err) {
+    return err;
+  }
+}
+
 /** Remove all rows from the coji-owned tables (fast inter-test reset). */
 export async function truncateAll(client: postgres.Sql): Promise<void> {
   await client`TRUNCATE TABLE credit_ledger, provider_jobs, renders, clips, frames, stage_prices, projects, ad_briefs, avatars RESTART IDENTITY CASCADE`;

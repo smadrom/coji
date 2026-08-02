@@ -29,6 +29,7 @@ import {
   applyMigrations,
   hasTestDb,
   openTestDb,
+  rejectionOf,
   truncateAll,
 } from '../../db/testing.ts';
 import { balance } from '../credits/ledger.ts';
@@ -125,9 +126,12 @@ describe.skipIf(!RUN)('P1 image stage (DB-backed)', () => {
 
   test('insufficient balance is rejected before any hold/job', async () => {
     const project = await seedProject(IMAGE_PRICE - 1); // can't cover the price
-    await expect(
+    // rejectionOf, not expect().rejects: the promise depends on postgres-js
+    // socket I/O, which bun:test's .rejects event-loop block can deadlock.
+    const err = await rejectionOf(
       enqueueImageGeneration(db, { caller, projectId: project.id, imageProviderName: 'noop' }),
-    ).rejects.toBeInstanceOf(InsufficientCreditsError);
+    );
+    expect(err).toBeInstanceOf(InsufficientCreditsError);
     const jobs = await db.select().from(providerJobs).where(eq(providerJobs.projectId, project.id));
     expect(jobs).toHaveLength(0);
   });

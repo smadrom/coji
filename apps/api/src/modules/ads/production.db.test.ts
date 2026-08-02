@@ -34,6 +34,7 @@ import {
   applyMigrations,
   hasTestDb,
   openTestDb,
+  rejectionOf,
   truncateAll,
 } from '../../db/testing.ts';
 import { balance } from '../credits/ledger.ts';
@@ -228,9 +229,10 @@ describe.skipIf(!RUN)('ad production (DB-backed)', () => {
   test('insufficient balance → InsufficientCreditsError, zero projects created', async () => {
     const { brief, v1, v2 } = await seedBriefWithAvatars(10); // 10 < 18 × 5
     const production = createDbAdProduction(db);
-    await expect(
-      production.startVersions({ caller, brief, avatars: { v1, v2 } }),
-    ).rejects.toBeInstanceOf(InsufficientCreditsError);
+    // rejectionOf, not expect().rejects: the promise depends on postgres-js
+    // socket I/O, which bun:test's .rejects event-loop block can deadlock.
+    const err = await rejectionOf(production.startVersions({ caller, brief, avatars: { v1, v2 } }));
+    expect(err).toBeInstanceOf(InsufficientCreditsError);
     expect(await db.select().from(projects).where(eq(projects.adBriefId, brief.id))).toHaveLength(
       0,
     );

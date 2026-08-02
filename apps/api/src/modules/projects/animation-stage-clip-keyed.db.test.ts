@@ -37,6 +37,7 @@ import {
   applyMigrations,
   hasTestDb,
   openTestDb,
+  rejectionOf,
   truncateAll,
 } from '../../db/testing.ts';
 import { balance } from '../credits/ledger.ts';
@@ -261,12 +262,17 @@ describe.skipIf(!RUN)('clip-keyed animation stage (DB-backed)', () => {
     const clipIds = await seedComposition(project.id, frameRows, 9);
     await enqueueAnimation(db, { caller, projectId: project.id });
 
-    // Make the provider fail exactly one clip's job.
+    // Make the provider fail exactly one clip's job. The runner submits with
+    // callbackId = provider_jobs.id (see executeJob), so resolve that job's id
+    // from the clip's canonical idempotency key.
     const failClipId = clipIds[0]!;
-    const failKey = animationIdempotencyKey(failClipId, 0);
+    const [failJob] = await db
+      .select({ id: providerJobs.id })
+      .from(providerJobs)
+      .where(eq(providerJobs.idempotencyKey, animationIdempotencyKey(failClipId, 0)));
     const flaky: AnimationProvider = {
       async submit(input) {
-        if (input.callbackId === failKey) {
+        if (input.callbackId === failJob!.id) {
           throw new Error('terminal: simulated failure for clip 0');
         }
         return { externalId: `ok-${input.callbackId}` };
@@ -297,15 +303,17 @@ describe.skipIf(!RUN)('clip-keyed animation stage (DB-backed)', () => {
     const clipIds = await seedComposition(project.id, frameRows, 3);
     await enqueueAnimation(db, { caller, projectId: project.id });
 
-    // Submit only (no resolve) so the project stays in `animating`.
-    while (
-      (await runOnce(db as unknown as RunnerDb, {
+    // Submit only (no resolve) so the project stays in `animating`. Exactly one
+    // claim per enqueued job: a while-drain would over-claim because the runner
+    // RELEASES the lease on the deferred (submit-accepted) path, so the next
+    // claim would re-claim the same job and resolve it via the Noop provider's
+    // fetchResult (which returns completed).
+    for (let i = 0; i < clipIds.length; i++) {
+      await runOnce(db as unknown as RunnerDb, {
         instanceId: 'i',
         leaseTtlMs: 60_000,
         providers,
-      })) !== null
-    ) {
-      /* drain */
+      });
     }
 
     const clipToRetry = clipIds[0]!;
@@ -341,9 +349,10 @@ describe.skipIf(!RUN)('clip-keyed animation stage (DB-backed)', () => {
     const { project, frames: frameRows } = await seedComposingProject(0);
     await seedComposition(project.id, frameRows, 4);
 
-    await expect(enqueueAnimation(db, { caller, projectId: project.id })).rejects.toMatchObject({
-      status: 402,
-    });
+    // rejectionOf, not expect().rejects: the promise depends on postgres-js
+    // socket I/O, which bun:test's .rejects event-loop block can deadlock.
+    const err = await rejectionOf(enqueueAnimation(db, { caller, projectId: project.id }));
+    expect(err).toMatchObject({ status: 402 });
 
     const jobCount = (
       await db.select().from(providerJobs).where(eq(providerJobs.projectId, project.id))
