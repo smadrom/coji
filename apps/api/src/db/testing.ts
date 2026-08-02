@@ -61,7 +61,7 @@ export async function rejectionOf(p: Promise<unknown>): Promise<unknown> {
 
 /** Remove all rows from the coji-owned tables (fast inter-test reset). */
 export async function truncateAll(client: postgres.Sql): Promise<void> {
-  await client`TRUNCATE TABLE credit_ledger, provider_jobs, renders, clips, frames, stage_prices, projects, ad_briefs, avatars RESTART IDENTITY CASCADE`;
+  await client`TRUNCATE TABLE credit_ledger, provider_jobs, renders, clips, frames, stage_prices, projects, ad_briefs, avatars, ui_templates RESTART IDENTITY CASCADE`;
 }
 
 export { sql };

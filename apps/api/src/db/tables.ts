@@ -113,6 +113,9 @@ export const avatarStatusEnum = pgEnum('avatar_status', AVATAR_STATUSES);
 /** Ad-brief lifecycle (lint gates production). */
 export const adBriefStatusEnum = pgEnum('ad_brief_status', AD_BRIEF_STATUSES);
 
+/** UI-insert template kind (fullscreen PNG + auto-filled amount region). */
+export const uiTemplateKindEnum = pgEnum('ui_template_kind', ['balance', 'paypal']);
+
 // ---------------------------------------------------------------------------
 // Tables
 // ---------------------------------------------------------------------------
@@ -399,6 +402,22 @@ export const adBriefs = pgTable(
   (table) => [index('ad_briefs_user_id_idx').on(table.userId)],
 );
 
+/**
+ * UI-insert templates (GCO ad-mode): a fullscreen PNG backdrop per kind plus
+ * the region where the render burns the amount text (auto-filled from
+ * ad_briefs.balance_cents). One row per kind (UNIQUE), seeded by
+ * src/scripts/seed-ui-templates.ts.
+ */
+export const uiTemplates = pgTable('ui_templates', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  kind: uiTemplateKindEnum('kind').notNull().unique(),
+  /** Fullscreen template PNG — the object-storage KEY. */
+  imageRef: text('image_ref').notNull(),
+  /** Where the amount text is drawn: absolute px on the 1080×1920 canvas. */
+  textRegion: jsonb('text_region').$type<{ x: number; y: number; fontSize: number }>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 // ---------------------------------------------------------------------------
 // Relations
 // ---------------------------------------------------------------------------
@@ -458,3 +477,5 @@ export type Avatar = typeof avatars.$inferSelect;
 export type NewAvatar = typeof avatars.$inferInsert;
 export type AdBrief = typeof adBriefs.$inferSelect;
 export type NewAdBrief = typeof adBriefs.$inferInsert;
+export type UiTemplate = typeof uiTemplates.$inferSelect;
+export type NewUiTemplate = typeof uiTemplates.$inferInsert;
