@@ -12,7 +12,8 @@
     "./providers": "./src/providers/index.ts",
     "./storyboard": "./src/storyboard/presets.ts",
     "./style": "./src/style/presets.ts",
-    "./compliance": "./src/compliance/index.ts"
+    "./compliance": "./src/compliance/index.ts",
+    "./subtitles": "./src/subtitles/index.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

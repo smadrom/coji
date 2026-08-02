@@ -175,6 +175,52 @@ export interface RenderClipInput {
   endAt?: number;
 }
 
+// --------------------------------------------------------------------------
+// Ad overlays (GCO ad-mode) — OPTIONAL on RenderComposition. When absent the
+// render is the plain UGC trim+concat (the pre-ad-mode behaviour, unchanged).
+// All asset URLs are absolute http(s) — the provider fetches them server-side
+// (ADR-5). Seconds are on the stitched composition timeline.
+// --------------------------------------------------------------------------
+
+/** One subtitle cue (a clip's VO line; chunking is a render-side concern). */
+export interface RenderSubtitle {
+  from: number;
+  to: number;
+  text: string;
+}
+
+/** Final end card: flat background + optional icon + slogan. No CTA button. */
+export interface RenderEndCard {
+  /** Absolute http(s) URL of the icon image; absent → text-only card. */
+  iconUrl?: string;
+  slogan: string;
+  durationS: number;
+}
+
+/** A UI-template insert (balance / PayPal) with the amount auto-filled. */
+export interface RenderUiOverlay {
+  from: number;
+  to: number;
+  /** Absolute http(s) URL of the fullscreen template PNG. */
+  templateUrl: string;
+  /** Pre-formatted amount (e.g. "$42.00") drawn at `region`. */
+  amountText: string;
+  region: { x: number; y: number; fontSize: number };
+}
+
+/** Everything the ad export burns on top of the stitched clips. */
+export interface RenderAdOverlay {
+  subtitles: RenderSubtitle[];
+  /** Scrolling ticker shown for the whole video. */
+  disclaimerText: string;
+  /** Background music (low volume, faded out before the end card). */
+  musicUrl?: string;
+  endCard: RenderEndCard;
+  uiOverlays: RenderUiOverlay[];
+  /** Tech-QC duration target (brief.lengthSeconds). */
+  expectedDurationSeconds: number;
+}
+
 export interface RenderComposition {
   clips: RenderClipInput[];
   /** Optional audio track URL (TTS-generated or supplied audio_url). */
@@ -182,6 +228,8 @@ export interface RenderComposition {
   fps?: number;
   width?: number;
   height?: number;
+  /** GCO ad-mode overlays. Absent → the UGC render path (unchanged). */
+  adOverlay?: RenderAdOverlay;
 }
 
 export interface RenderResult {
