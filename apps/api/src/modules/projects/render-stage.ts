@@ -561,6 +561,34 @@ export function createDbRenderStage(db: AnyDb = defaultDb): RenderStagePort {
     clips: (projectId) => getProjectClips(db, projectId),
     saveTrims: (args) => saveProjectTrims(db, args),
     reopen: (args) => reopenProject(db, args),
+    // GCO ad-mode: the editor preview's overlay feed (browser-loadable URLs —
+    // clipBrowserUrl yields a same-origin /files URL for local-fs and an
+    // absolute presigned URL for S3, both <img>/<Audio>-loadable).
+    adOverlay: async (projectId) => {
+      const projectRows = await db
+        .select()
+        .from(projects)
+        .where(eq(projects.id, projectId))
+        .limit(1);
+      const project = projectRows[0];
+      if (!project?.adBriefId) return null;
+      const rows = await db
+        .select({
+          script: clips.script,
+          durationSeconds: clips.durationSeconds,
+          trimStartFrame: clips.trimStartFrame,
+          trimEndFrame: clips.trimEndFrame,
+        })
+        .from(clips)
+        .innerJoin(frames, eq(clips.frameId, frames.id))
+        .where(eq(frames.projectId, projectId))
+        .orderBy(clips.orderIdx);
+      return loadAdOverlayForProject(db, {
+        briefId: project.adBriefId,
+        clips: rows,
+        sign: (key) => clipBrowserUrl(key),
+      });
+    },
   };
 }
 

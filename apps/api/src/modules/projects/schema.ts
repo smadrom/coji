@@ -257,6 +257,10 @@ export const ProjectViewSchema = t.Object({
   // True once the editor's one-shot auto-trim pass has run for this project, so
   // the UI never re-applies it over manual trims (B1 / lead-locked contract).
   autoTrimmed: t.Boolean(),
+  // GCO ad-mode: set for ad projects (drives the editor's overlay preview);
+  // null/absent for UGC projects.
+  adBriefId: t.Optional(t.Union([t.String({ format: 'uuid' }), t.Null()])),
+  versionLabel: t.Optional(t.Union([t.String(), t.Null()])),
   createdAt: t.String({ format: 'date-time' }),
   updatedAt: t.String({ format: 'date-time' }),
   frames: t.Array(FrameProgressSchema),

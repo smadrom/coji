@@ -174,3 +174,42 @@ export const AvatarListSchema = t.Array(AvatarSchema);
 
 export const AvatarPhotoResponseSchema = t.Object({ imageRef: t.String() });
 export type AvatarPhotoResponseDto = Static<typeof AvatarPhotoResponseSchema>;
+
+// --- Ad overlay (editor preview + render payload mirror) --------------------
+
+export const RenderSubtitleSchema = t.Object({
+  from: t.Number(),
+  to: t.Number(),
+  text: t.String(),
+});
+
+export const RenderEndCardSchema = t.Object({
+  iconUrl: t.Optional(t.String()),
+  slogan: t.String(),
+  durationS: t.Number(),
+});
+
+export const RenderUiOverlayRegionSchema = t.Object({
+  x: t.Number(),
+  y: t.Number(),
+  fontSize: t.Number(),
+});
+
+export const RenderUiOverlaySchema = t.Object({
+  from: t.Number(),
+  to: t.Number(),
+  templateUrl: t.String(),
+  amountText: t.String(),
+  region: RenderUiOverlayRegionSchema,
+});
+
+/** Mirrors RenderAdOverlay (@coji/shared/providers) for the preview route. */
+export const AdOverlaySchema = t.Object({
+  subtitles: t.Array(RenderSubtitleSchema),
+  disclaimerText: t.String(),
+  musicUrl: t.Optional(t.String()),
+  endCard: RenderEndCardSchema,
+  uiOverlays: t.Array(RenderUiOverlaySchema),
+  expectedDurationSeconds: t.Number(),
+});
+export type AdOverlayDto = Static<typeof AdOverlaySchema>;

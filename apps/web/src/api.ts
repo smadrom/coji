@@ -110,6 +110,36 @@ export interface ClipRow {
 export interface RenderStatus {
   status: 'pending' | 'processing' | 'completed' | 'failed';
   outputUrl: string | null;
+  /** Latest render job's failure message (structured QC JSON for ad renders). */
+  failureMessage?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Ad overlay (GCO ad-mode) — editor preview feed
+// ---------------------------------------------------------------------------
+
+/** Mirrors the API's AdOverlaySchema (GET /projects/:id/ad-overlay). */
+export interface AdOverlay {
+  subtitles: { from: number; to: number; text: string }[];
+  disclaimerText: string;
+  musicUrl?: string;
+  endCard: { iconUrl?: string; slogan: string; durationS: number };
+  uiOverlays: {
+    from: number;
+    to: number;
+    templateUrl: string;
+    amountText: string;
+    region: { x: number; y: number; fontSize: number };
+  }[];
+  expectedDurationSeconds: number;
+}
+
+/** GET /projects/:id/ad-overlay — null for UGC projects. */
+export async function getAdOverlay(projectId: string): Promise<AdOverlay | null> {
+  const result = await api
+    .projects({ id: projectId })
+    ['ad-overlay'].get({ headers: authHeaders() });
+  return unwrap<AdOverlay | null>(result);
 }
 
 export interface ParsedScene {
@@ -141,6 +171,9 @@ export interface ProjectDetailWithFrames {
   render?: RenderStatus | null;
   /** True once the editor's one-shot auto-trim has run for this project. */
   autoTrimmed?: boolean;
+  /** GCO ad-mode: present for ad projects (drives the overlay preview). */
+  adBriefId?: string | null;
+  versionLabel?: string | null;
   /** Parsed storyboard scenes (present when created in storyboard mode). */
   storyboardScenes?: ParsedScene[] | null;
   /** Total credits charged across all stages. */

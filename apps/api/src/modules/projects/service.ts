@@ -10,6 +10,7 @@
  * Every read/mutation of an existing project goes through `assertOwner`, so the
  * ownership invariant (projects.user_id == caller) is enforced in one place.
  */
+import type { RenderAdOverlay } from '@coji/shared/providers';
 import type { Storyboard } from '@coji/shared/storyboard';
 import {
   defaultVoiceIdForProvider,
@@ -48,6 +49,9 @@ export interface ProjectRecord {
   renderAttempt: number;
   /** True once the editor's one-shot auto-trim pass has run for this project. */
   autoTrimmed: boolean;
+  /** GCO ad-mode (null/undefined for UGC projects). */
+  adBriefId?: string | null;
+  versionLabel?: string | null;
   storyboardScenes?: ParsedSceneDto[] | null;
   /** Image quality mode chosen at project creation. */
   quality: string;
@@ -151,6 +155,8 @@ export interface RenderStagePort {
   }): Promise<{ jobId: string; status: 'enqueued' | 'already_enqueued'; renderAttempt: number }>;
   render(projectId: string): Promise<RenderStatusDto | null>;
   cost(): Promise<number>;
+  /** Ad overlay for the editor preview (null for UGC / unconfigured). */
+  adOverlay?(projectId: string): Promise<RenderAdOverlay | null>;
   /** Completed clips (browser-loadable URLs) for the editor; optional. */
   clips?(projectId: string): Promise<ClipViewDto[]>;
   /**
@@ -349,6 +355,8 @@ export function createProjectsService(
         // Surfaced on the view (not the base ProjectDto) so the editor knows
         // whether the one-shot auto-trim has already run for this project.
         autoTrimmed: record.autoTrimmed,
+        adBriefId: record.adBriefId ?? null,
+        versionLabel: record.versionLabel ?? null,
         storyboardScenes: record.storyboardScenes ?? null,
         quality: record.quality as 'draft' | 'max',
         frames,
@@ -450,6 +458,16 @@ export function createProjectsService(
     ): Promise<{ jobId: string; status: 'enqueued' | 'already_enqueued'; renderAttempt: number }> {
       await ownedOrThrow(caller, id);
       return requireRender().export({ caller, projectId: id, trims, clips });
+    },
+
+    /**
+     * The ad overlay for the editor preview (GCO ad-mode): subtitles, ticker,
+     * end card and UI inserts with BROWSER-loadable asset URLs. Null for UGC
+     * projects or when the render stage is unconfigured.
+     */
+    async adOverlay(caller: AuthContext, id: string): Promise<RenderAdOverlay | null> {
+      await ownedOrThrow(caller, id);
+      return (await renderStage?.adOverlay?.(id)) ?? null;
     },
 
     /**

@@ -21,13 +21,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiError,
   exportProject,
+  getAdOverlay,
   getProject,
   getRenderEstimate,
   reanimateClip,
   saveTrims,
 } from './api.ts';
-import type { ClipRow, ProjectDetailWithFrames, SaveTrim } from './api.ts';
-import { CojiEditorComposition, type EditorClipProps } from './editor-composition.tsx';
+import type { AdOverlay, ClipRow, ProjectDetailWithFrames, SaveTrim } from './api.ts';
+import {
+  type AdOverlayProps,
+  CojiEditorComposition,
+  type EditorClipProps,
+  endCardFrames,
+} from './editor-composition.tsx';
 import { detectSpeechBoundsFromSamples } from './lib/autoTrim.ts';
 
 interface Props {
@@ -194,6 +200,22 @@ export function EditorScreen({ project, onExported, onBack }: Props) {
   }, [project.id]);
 
   const playerRef = useRef<PlayerRef>(null);
+  // GCO ad-mode: overlay preview data (null for UGC / until loaded).
+  const [adOverlay, setAdOverlay] = useState<AdOverlay | null>(null);
+  useEffect(() => {
+    if (!project.adBriefId) return;
+    let cancelled = false;
+    getAdOverlay(project.id)
+      .then((o) => {
+        if (!cancelled) setAdOverlay(o);
+      })
+      .catch(() => {
+        /* preview degrades to the plain clip playback */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id, project.adBriefId]);
   const trackRef = useRef<HTMLDivElement>(null);
   // Clip id currently being dragged for reorder (HTML drag-and-drop).
   const dragIdRef = useRef<string | null>(null);
@@ -925,8 +947,12 @@ export function EditorScreen({ project, onExported, onBack }: Props) {
               <Player
                 ref={playerRef}
                 component={CojiEditorComposition}
-                inputProps={{ clips: compositionClips, audioUrl: project.audioUrl }}
-                durationInFrames={Math.max(total, 1)}
+                inputProps={{
+                  clips: compositionClips,
+                  audioUrl: project.audioUrl,
+                  ...(adOverlay ? { adOverlay: adOverlay as AdOverlayProps } : {}),
+                }}
+                durationInFrames={Math.max(total + endCardFrames(adOverlay ?? undefined, FPS), 1)}
                 compositionWidth={WIDTH}
                 compositionHeight={HEIGHT}
                 fps={FPS}

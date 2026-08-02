@@ -38,6 +38,8 @@ function rowToRecord(row: typeof projects.$inferSelect): ProjectRecord {
     creditsSpent: row.creditsSpent,
     renderAttempt: row.renderAttempt,
     autoTrimmed: row.autoTrimmed,
+    adBriefId: row.adBriefId ?? null,
+    versionLabel: row.versionLabel ?? null,
     storyboardScenes: row.storyboardScenes ?? null,
     quality: row.quality,
     createdAt: row.createdAt,

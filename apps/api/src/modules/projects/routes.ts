@@ -10,6 +10,7 @@
  * (`detail.mcp: true`) as a read-only tool; POST does not.
  */
 import { Elysia, t } from 'elysia';
+import { AdOverlaySchema } from '../ads/schema.ts';
 import { OwnershipError, UnauthenticatedError, requireAuth } from '../auth/context.ts';
 import {
   ClipViewSchema,
@@ -262,6 +263,30 @@ export function projectsRoutes(service: ProjectsService) {
           response: t.Object({ credits: t.Integer() }),
           detail: {
             summary: 'Render (export) credit estimate (read-only, owner)',
+            tags: ['projects'],
+          },
+        },
+      )
+      // --- Ad overlay for the editor preview (GCO ad-mode) ------------------
+      .get(
+        '/:id/ad-overlay',
+        async ({ params, request }) => {
+          const caller = await requireAuth(request.headers);
+          const overlay = await service.adOverlay(caller, params.id);
+          // Elysia serializes a null return as an EMPTY body (no content), but
+          // the preview client expects the JSON literal `null` for UGC
+          // projects — so encode the JSON body explicitly (a native Response
+          // also sidesteps Elysia's schema-vs-Response union return typing;
+          // the response schema above still drives OpenAPI + Eden types).
+          return new Response(JSON.stringify(overlay), {
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+        {
+          params: t.Object({ id: t.String({ format: 'uuid' }) }),
+          response: t.Union([AdOverlaySchema, t.Null()]),
+          detail: {
+            summary: 'Ad-mode overlay data for the editor preview (owner)',
             tags: ['projects'],
           },
         },
