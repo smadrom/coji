@@ -218,6 +218,8 @@ describe('lintAdBrief', () => {
     const v = lintAdBrief(cleanBrief({ musicRef: null }));
     expect(v).toHaveLength(1);
     expect(v[0]).toMatchObject({ rule: 'music_missing', severity: 'warning' });
+    // Warning stays global (no beatIdx) so the web editor renders it in the banner, not a beat row.
+    expect(v[0]!.beatIdx).toBeUndefined();
     expect(hasLintErrors(v)).toBe(false);
   });
 });

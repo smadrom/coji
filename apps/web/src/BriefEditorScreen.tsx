@@ -64,6 +64,8 @@ export function BriefEditorScreen() {
   const locked = brief?.status === 'in_production' || brief?.status === 'done';
   const violations = brief?.lintViolations ?? [];
   const globalViolations = violations.filter((v) => v.beatIdx == null);
+  const globalErrors = globalViolations.filter((v) => v.severity === 'error');
+  const globalWarnings = globalViolations.filter((v) => v.severity === 'warning');
   const clientErrors = validateBeats(beats);
 
   function updateBeat(i: number, patch: Partial<AdBeat>) {
@@ -161,10 +163,22 @@ export function BriefEditorScreen() {
           The compliance lint blocks production — fix the violations below and save again.
         </div>
       ) : null}
-      {globalViolations.length > 0 ? (
+      {globalErrors.length > 0 ? (
         <div className="banner banner-error" data-testid="violations-global">
           <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
-            {globalViolations.map((v, i) => (
+            {globalErrors.map((v, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: server list, replaced wholesale
+              <li key={i}>
+                <strong>{v.rule}</strong> ({v.severity}): {v.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {globalWarnings.length > 0 ? (
+        <div className="banner banner-warn" data-testid="violations-global-warn">
+          <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
+            {globalWarnings.map((v, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: server list, replaced wholesale
               <li key={i}>
                 <strong>{v.rule}</strong> ({v.severity}): {v.message}
@@ -291,16 +305,30 @@ export function BriefEditorScreen() {
                       onChange={(e) => updateBeat(i, { voLine: e.target.value })}
                     />
                     {[
-                      ...rowViolations.map((v) => `${v.rule}: ${v.message}`),
-                      ...rowErrors.map((v) => v.message),
-                    ].map((m) => (
+                      ...rowViolations.map((v) => ({
+                        key: `${v.rule}: ${v.message}`,
+                        severity: v.severity,
+                        text: `${v.rule}: ${v.message}`,
+                      })),
+                      ...rowErrors.map((v) => ({
+                        key: v.message,
+                        severity: 'error' as const,
+                        text: v.message,
+                      })),
+                    ].map((v) => (
                       <div
-                        key={m}
+                        key={v.key}
                         className="card-subtitle"
-                        style={{ color: 'var(--color-error, #d64545)', fontSize: '0.75rem' }}
+                        style={{
+                          color:
+                            v.severity === 'warning'
+                              ? 'var(--color-warning, #f0a830)'
+                              : 'var(--color-error, #d64545)',
+                          fontSize: '0.75rem',
+                        }}
                         data-testid="beat-violation"
                       >
-                        {m}
+                        {v.severity === 'warning' ? '⚠ warning' : '✕ error'}: {v.text}
                       </div>
                     ))}
                   </td>
