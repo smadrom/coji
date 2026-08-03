@@ -38,3 +38,5 @@ Thumbs.db
 # Agent runtime state and private handoffs
 .claude/*.lock
 .omc/
+# SDD/agent scratch workspace (plans, ledgers, demo assets)
+.superpowers/
