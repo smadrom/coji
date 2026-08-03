@@ -100,7 +100,12 @@ function resolveRender(): RenderProvider {
 function resolveStorage(): StorageProvider {
   switch (env.storageProvider) {
     case 'local-fs':
-      return new LocalFilesystemStorageProvider({ baseDir: env.storageLocalDir });
+      return new LocalFilesystemStorageProvider({
+        baseDir: env.storageLocalDir,
+        // Absolute public base for signed URLs when set (tunnel/public origin);
+        // default 'local://' only works for consumers that don't fetch remotely.
+        ...(env.storageUrlBase ? { urlBase: env.storageUrlBase } : {}),
+      });
     case 's3':
       // Real S3/R2 storage (P0.b). Requires S3_BUCKET + S3_ACCESS_KEY_ID +
       // S3_SECRET_ACCESS_KEY.  S3_ENDPOINT + S3_FORCE_PATH_STYLE for R2/MinIO.

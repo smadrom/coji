@@ -105,6 +105,10 @@ export const env = {
   s3SecretAccessKey: str('S3_SECRET_ACCESS_KEY', ''),
   s3ForcePathStyle: str('S3_FORCE_PATH_STYLE', '') === 'true',
   storageSignedUrlTtlSeconds: int('STORAGE_SIGNED_URL_TTL_SECONDS', 1_800),
+  // local-fs only: absolute public base for minted signed URLs (default
+  // 'local://', which remote providers cannot fetch). Set to a public origin
+  // (e.g. a tunnel URL ending in '/') so fal/HeyGen can download assets.
+  storageUrlBase: str('STORAGE_URL_BASE', ''),
 } as const;
 
 export type Env = typeof env;
