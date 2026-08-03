@@ -27,6 +27,7 @@ import { getPaymentProvider } from './modules/billing/provider.ts';
 import { billingRoutes } from './modules/billing/routes.ts';
 import { createBillingService } from './modules/billing/service.ts';
 import { filesRoutes } from './modules/files/routes.ts';
+import { signedUrlFor } from './modules/files/signed-url.ts';
 import { runnerRoutes } from './modules/jobs/runner-routes.ts';
 import { heygenWebhookRoutes } from './modules/jobs/webhook-routes.ts';
 import { mcpPlugin } from './modules/mcp/plugin.ts';
@@ -62,7 +63,9 @@ const projectsService = createProjectsService(
 const billingService = createBillingService({ db, provider: getPaymentProvider() });
 
 // GCO ad-mode: avatar library + briefs with compliance lint + V1/V2 production.
-const adsService = createAdsService(createDbAdsRepository(), createDbAdProduction());
+const adsService = createAdsService(createDbAdsRepository(), createDbAdProduction(), {
+  signPhoto: (key) => signedUrlFor(key),
+});
 
 export const app = new Elysia()
   .use(cors())

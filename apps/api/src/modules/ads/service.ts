@@ -212,7 +212,11 @@ function definedOnly<T extends Record<string, unknown>>(obj: T): Partial<T> {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
-export function createAdsService(repo: AdsRepository, production?: AdProductionPort) {
+export function createAdsService(
+  repo: AdsRepository,
+  production?: AdProductionPort,
+  opts?: { signPhoto?: (imageRef: string) => string | Promise<string> },
+) {
   function requireProduction(): AdProductionPort {
     if (!production) throw new ProductionNotConfiguredError();
     return production;
@@ -230,6 +234,14 @@ export function createAdsService(repo: AdsRepository, production?: AdProductionP
     if (!record) throw new AvatarNotFoundError();
     assertOwner(record.userId, caller);
     return record;
+  }
+
+  /** DTO + a browser-loadable photo URL when a signer is configured. */
+  async function withPhotoUrl(r: AvatarRecord): Promise<AvatarDto> {
+    return {
+      ...toAvatarDto(r),
+      imageUrl: opts?.signPhoto ? await opts.signPhoto(r.imageRef) : null,
+    };
   }
 
   return {
@@ -323,12 +335,12 @@ export function createAdsService(repo: AdsRepository, production?: AdProductionP
     // --- Avatars ---
     async createAvatar(caller: AuthContext, input: CreateAvatarInput): Promise<AvatarDto> {
       const record = await repo.createAvatar({ ...input, userId: caller.userId });
-      return toAvatarDto(record);
+      return withPhotoUrl(record);
     },
 
     async listAvatars(caller: AuthContext): Promise<AvatarDto[]> {
       const rows = await repo.listAvatarsOwned(caller.userId);
-      return rows.map(toAvatarDto);
+      return Promise.all(rows.map(withPhotoUrl));
     },
 
     async setAvatarStatus(
@@ -338,7 +350,7 @@ export function createAdsService(repo: AdsRepository, production?: AdProductionP
     ): Promise<AvatarDto> {
       await ownedAvatarOrThrow(caller, id);
       const updated = await repo.setAvatarStatus(id, status);
-      return toAvatarDto(updated as AvatarRecord);
+      return withPhotoUrl(updated as AvatarRecord);
     },
   };
 }

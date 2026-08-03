@@ -2,7 +2,8 @@
  * AppHeader — persistent top NavBar shown when a session is active.
  *
  * Brand logo links to the gallery (`/`). Shows the live credit balance (a
- * link to `/billing`), a "New" shortcut, the user email, and sign-out.
+ * link to `/billing`), "New" and avatar-library shortcuts, the user email,
+ * and sign-out.
  *
  * Balance is re-fetched whenever `refreshKey` changes so screens can trigger
  * a refresh after a credit-spending stage. `refreshKey` is a trigger value,
@@ -57,6 +58,15 @@ export function AppHeader({ refreshKey = 0 }: Props) {
           style={{ fontSize: 'var(--fs-sm)', padding: '0.4rem 0.85rem' }}
         >
           + New
+        </Button>
+
+        <Button
+          variant="ghost"
+          onClick={() => navigate('/ads/avatars')}
+          data-testid="nav-avatars"
+          style={{ fontSize: 'var(--fs-sm)', padding: '0.4rem 0.85rem' }}
+        >
+          Avatars
         </Button>
 
         <Link

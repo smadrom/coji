@@ -432,6 +432,68 @@ export async function listVoices(): Promise<Voice[]> {
 }
 
 // ---------------------------------------------------------------------------
+// GCO ad-mode — avatar library
+// ---------------------------------------------------------------------------
+
+export type AvatarStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AdAvatar {
+  id: string;
+  userId: string;
+  name: string;
+  imageRef: string;
+  /** Browser-loadable signed URL of the reference photo. */
+  imageUrl?: string | null;
+  voiceId: string;
+  locale: string;
+  gender: string;
+  status: AvatarStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /ads/avatars — the caller's avatar library, newest first. */
+export async function listAvatars(): Promise<AdAvatar[]> {
+  const result = await api.ads.avatars.get({ headers: authHeaders() });
+  return unwrap<AdAvatar[]>(result);
+}
+
+/**
+ * POST /ads/avatars/photo — raw image bytes → storage key. Raw-fetch shim:
+ * the body is NOT JSON, so authHeaders()' Content-Type must be overridden.
+ */
+export async function uploadAvatarPhoto(file: File): Promise<{ imageRef: string }> {
+  const res = await fetch(`${BASE_URL}/ads/avatars/photo`, {
+    method: 'POST',
+    headers: { ...authHeaders(), 'Content-Type': file.type },
+    body: file,
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, body.error ?? res.statusText);
+  }
+  return res.json() as Promise<{ imageRef: string }>;
+}
+
+/** POST /ads/avatars — create a pending avatar from an uploaded photo + voice. */
+export async function createAvatar(input: {
+  name: string;
+  imageRef: string;
+  voiceId: string;
+  locale?: string;
+  gender?: 'female' | 'male';
+}): Promise<AdAvatar> {
+  const result = await api.ads.avatars.post(input, { headers: authHeaders() });
+  return unwrap<AdAvatar>(result);
+}
+
+/** POST /ads/avatars/:id/approve|reject */
+export async function setAvatarStatus(id: string, action: 'approve' | 'reject'): Promise<AdAvatar> {
+  const result = await api.ads.avatars({ id })[action].post({}, { headers: authHeaders() });
+  return unwrap<AdAvatar>(result);
+}
+
+// ---------------------------------------------------------------------------
 // Storyboard parsing (AI)
 // ---------------------------------------------------------------------------
 

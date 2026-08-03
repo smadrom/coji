@@ -161,6 +161,9 @@ export const AvatarSchema = t.Object({
   userId: t.String(),
   name: t.String(),
   imageRef: t.String(),
+  // Browser-loadable signed URL of the reference photo (null when no signer
+  // is configured, e.g. in-memory test wiring).
+  imageUrl: t.Optional(t.Union([t.String(), t.Null()])),
   voiceId: t.String(),
   locale: t.String(),
   gender: t.String(),

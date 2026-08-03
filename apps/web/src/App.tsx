@@ -6,6 +6,7 @@
  *   /new       → PromptScreen (create + start image generation)
  *   /p/:id     → ProjectScreen (status dispatcher over stage sub-views)
  *   /billing   → BillingScreen
+ *   /ads/avatars → AvatarsScreen (GCO avatar library)
  *   *          → redirect to /
  *
  * Auth gate: SessionProvider wraps the tree. While the session rehydrates we
@@ -17,6 +18,7 @@
 import { useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AppHeader } from './AppHeader.tsx';
+import { AvatarsScreen } from './AvatarsScreen.tsx';
 import { BillingScreen } from './BillingScreen.tsx';
 import { GalleryScreen } from './GalleryScreen.tsx';
 import { ProjectScreen } from './ProjectScreen.tsx';
@@ -63,6 +65,7 @@ function AppInner() {
         <Route path="/new" element={<NewProjectRoute refreshBalance={refreshBalance} />} />
         <Route path="/p/:id" element={<ProjectScreen refreshBalance={refreshBalance} />} />
         <Route path="/billing" element={<BillingRoute />} />
+        <Route path="/ads/avatars" element={<AvatarsScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

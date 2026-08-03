@@ -110,7 +110,9 @@ function buildApp() {
       };
     },
   };
-  const service = createAdsService(createInMemoryAdsRepository(), production);
+  const service = createAdsService(createInMemoryAdsRepository(), production, {
+    signPhoto: (key) => `/signed/${key}`,
+  });
   const app = new Elysia().use(
     adsRoutes(service, { put: async () => ({ imageRef: 'avatars/fake.png' }) }),
   );
@@ -316,6 +318,7 @@ describe('avatars routes', () => {
     expect(created.status).toBe(200);
     const avatar = (await created.json()) as AvatarDto;
     expect(avatar.status).toBe('pending');
+    expect(avatar.imageUrl).toBe('/signed/avatars/1.png');
 
     const approved = await ctx.app.handle(
       new Request(`http://localhost/ads/avatars/${avatar.id}/approve`, {
