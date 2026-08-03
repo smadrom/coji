@@ -69,6 +69,15 @@ export function AppHeader({ refreshKey = 0 }: Props) {
           Avatars
         </Button>
 
+        <Button
+          variant="ghost"
+          onClick={() => navigate('/ads/briefs')}
+          data-testid="nav-briefs"
+          style={{ fontSize: 'var(--fs-sm)', padding: '0.4rem 0.85rem' }}
+        >
+          Ad briefs
+        </Button>
+
         <Link
           to="/billing"
           className="btn btn-ghost"

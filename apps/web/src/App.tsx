@@ -7,6 +7,8 @@
  *   /p/:id     → ProjectScreen (status dispatcher over stage sub-views)
  *   /billing   → BillingScreen
  *   /ads/avatars → AvatarsScreen (GCO avatar library)
+ *   /ads/briefs  → BriefsScreen (GCO ad-brief list)
+ *   /ads/briefs/:id → BriefEditorScreen (VO table + lint violations)
  *   *          → redirect to /
  *
  * Auth gate: SessionProvider wraps the tree. While the session rehydrates we
@@ -20,6 +22,8 @@ import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AppHeader } from './AppHeader.tsx';
 import { AvatarsScreen } from './AvatarsScreen.tsx';
 import { BillingScreen } from './BillingScreen.tsx';
+import { BriefEditorScreen } from './BriefEditorScreen.tsx';
+import { BriefsScreen } from './BriefsScreen.tsx';
 import { GalleryScreen } from './GalleryScreen.tsx';
 import { ProjectScreen } from './ProjectScreen.tsx';
 import { PromptScreen } from './PromptScreen.tsx';
@@ -66,6 +70,8 @@ function AppInner() {
         <Route path="/p/:id" element={<ProjectScreen refreshBalance={refreshBalance} />} />
         <Route path="/billing" element={<BillingRoute />} />
         <Route path="/ads/avatars" element={<AvatarsScreen />} />
+        <Route path="/ads/briefs" element={<BriefsScreen />} />
+        <Route path="/ads/briefs/:id" element={<BriefEditorScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

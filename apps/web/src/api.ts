@@ -494,6 +494,86 @@ export async function setAvatarStatus(id: string, action: 'approve' | 'reject'):
 }
 
 // ---------------------------------------------------------------------------
+// GCO ad-mode — ad briefs
+// ---------------------------------------------------------------------------
+
+export type AdPlatform = 'applovin' | 'google';
+export type AdBriefStatus = 'draft' | 'lint_failed' | 'ready' | 'in_production' | 'done';
+export type UiTemplateKind = 'none' | 'balance' | 'paypal';
+
+export interface AdBeat {
+  idx: number;
+  timeFrom: number;
+  timeTo: number;
+  voLine: string;
+  avatarAction: string;
+  uiTemplate: UiTemplateKind;
+}
+
+export interface LintViolation {
+  rule: string;
+  severity: 'error' | 'warning';
+  beatIdx?: number;
+  message: string;
+}
+
+export interface AdBrief {
+  id: string;
+  userId: string;
+  title: string;
+  platform: AdPlatform;
+  balanceCents: number;
+  lengthSeconds: number;
+  endCardSlogan: string;
+  endCardIconRef: string | null;
+  musicRef: string | null;
+  disclaimerText: string;
+  beats: AdBeat[];
+  lintViolations: LintViolation[] | null;
+  status: AdBriefStatus;
+  avatarV1Id: string | null;
+  avatarV2Id: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdBriefInput {
+  title: string;
+  platform: AdPlatform;
+  balanceCents: number;
+  lengthSeconds?: number;
+  endCardSlogan: string;
+  endCardIconRef?: string | null;
+  musicRef?: string | null;
+  disclaimerText?: string;
+  beats: AdBeat[];
+}
+
+/** GET /ads/briefs — the caller's briefs, newest first. */
+export async function listBriefs(): Promise<AdBrief[]> {
+  const result = await api.ads.briefs.get({ headers: authHeaders() });
+  return unwrap<AdBrief[]>(result);
+}
+
+/** GET /ads/briefs/:id */
+export async function getBrief(id: string): Promise<AdBrief> {
+  const result = await api.ads.briefs({ id }).get({ headers: authHeaders() });
+  return unwrap<AdBrief>(result);
+}
+
+/** POST /ads/briefs — the compliance lint runs server-side on save. */
+export async function createBrief(input: AdBriefInput): Promise<AdBrief> {
+  const result = await api.ads.briefs.post(input, { headers: authHeaders() });
+  return unwrap<AdBrief>(result);
+}
+
+/** PUT /ads/briefs/:id — partial patch; the lint re-runs server-side. */
+export async function updateBrief(id: string, patch: Partial<AdBriefInput>): Promise<AdBrief> {
+  const result = await api.ads.briefs({ id }).put(patch, { headers: authHeaders() });
+  return unwrap<AdBrief>(result);
+}
+
+// ---------------------------------------------------------------------------
 // Storyboard parsing (AI)
 // ---------------------------------------------------------------------------
 
