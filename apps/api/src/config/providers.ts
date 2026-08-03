@@ -80,7 +80,11 @@ function resolveRender(): RenderProvider {
       // Real export = trim + concat the already-rendered clips via ffmpeg.
       // Binary: FFMPEG_PATH env → PATH (apk in the Docker image) → the
       // project-local ffmpeg-static binary (./ffmpeg-bin.ts).
-      return new FfmpegRenderProvider({ ffmpegPath: resolveFfmpegPath() });
+      // internalBaseUrl resolves relative local-fs signed URLs (/files?…).
+      return new FfmpegRenderProvider({
+        ffmpegPath: resolveFfmpegPath(),
+        internalBaseUrl: env.apiInternalUrl,
+      });
     case 'remotion-local':
       // Real local Remotion render (P4.a). Requires Chromium on the host.
       // @remotion/bundler + @remotion/renderer are lazy-imported by the

@@ -22,6 +22,11 @@ export const env = {
   port: int('PORT', 3001),
   databaseUrl: str('DATABASE_URL', 'postgres://coji:coji@127.0.0.1:5432/coji'),
 
+  // Base URL the API uses to reach ITSELF server-side — e.g. the ffmpeg render
+  // provider downloading local-fs signed URLs (`/files?key&exp&sig`, which are
+  // same-origin relative; fetch needs absolute). Defaults to loopback on PORT.
+  apiInternalUrl: str('API_INTERNAL_URL', `http://127.0.0.1:${int('PORT', 3001)}`),
+
   imageProvider: str('IMAGE_PROVIDER', 'noop'),
   animationProvider: str('ANIMATION_PROVIDER', 'noop'),
   renderProvider: str('RENDER_PROVIDER', 'noop'),

@@ -57,6 +57,29 @@ export interface FfmpegRenderProviderOptions {
   height?: number;
   /** Font family for drawtext/ASS (fontconfig-resolved; substitutes when absent). */
   fontName?: string;
+  /**
+   * Base URL used to resolve RELATIVE asset URLs before fetching (local-fs
+   * signed URLs are same-origin paths like `/files?key&exp&sig`; fetch needs
+   * absolute). Default: loopback origin on $PORT (the API serves /files).
+   */
+  internalBaseUrl?: string;
+}
+
+/** Loopback default — the API serves the local-fs /files route itself. */
+const DEFAULT_INTERNAL_BASE_URL = `http://127.0.0.1:${process.env.PORT || 3001}`;
+
+/**
+ * Resolve an asset URL to an absolute http(s) URL for server-side fetch.
+ * Absolute URLs pass through; same-origin relative paths (`/files?…`, minted
+ * by the local-fs storage signing) resolve against `internalBaseUrl`; anything
+ * else is a bug in the caller and fails loudly.
+ */
+export function resolveFetchUrl(url: string, internalBaseUrl: string): string {
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  if (url.startsWith('/')) return new URL(url, internalBaseUrl).toString();
+  throw new Error(
+    `render: cannot fetch asset URL '${url}' — expected absolute http(s) or '/'-relative`,
+  );
 }
 
 /** Run a command to completion; reject with stderr tail on a non-zero exit. */
@@ -218,9 +241,15 @@ export function buildAdFilterGraph(args: {
   return parts.join(';');
 }
 
-/** Download `url` to `path` (server-side; the caller signs absolute URLs, ADR-5). */
-async function download(url: string, path: string, what: string): Promise<void> {
-  const res = await fetch(url);
+/** Download `url` to `path` (server-side). Relative URLs (local-fs `/files?…`)
+ *  are resolved against `internalBaseUrl` first — fetch needs absolute (ADR-5). */
+async function download(
+  url: string,
+  path: string,
+  what: string,
+  internalBaseUrl: string,
+): Promise<void> {
+  const res = await fetch(resolveFetchUrl(url, internalBaseUrl));
   if (!res.ok) throw new Error(`render: ${what} download failed (${res.status})`);
   await writeFile(path, Buffer.from(await res.arrayBuffer()));
 }
@@ -231,6 +260,7 @@ export class FfmpegRenderProvider implements RenderProvider {
   readonly #width: number;
   readonly #height: number;
   readonly #fontName: string;
+  readonly #internalBaseUrl: string;
 
   constructor(opts: FfmpegRenderProviderOptions = {}) {
     this.#ffmpeg = opts.ffmpegPath ?? 'ffmpeg';
@@ -238,6 +268,7 @@ export class FfmpegRenderProvider implements RenderProvider {
     this.#width = opts.width ?? DEFAULT_WIDTH;
     this.#height = opts.height ?? DEFAULT_HEIGHT;
     this.#fontName = opts.fontName ?? DEFAULT_FONT;
+    this.#internalBaseUrl = opts.internalBaseUrl ?? DEFAULT_INTERNAL_BASE_URL;
   }
 
   async render(composition: RenderComposition): Promise<RenderResult> {
@@ -257,7 +288,7 @@ export class FfmpegRenderProvider implements RenderProvider {
         const url = clips[i]?.videoUrl;
         if (!url) throw new Error(`render: clip ${i} has no videoUrl`);
         const p = join(dir, `in${i}.mp4`);
-        await download(url, p, `clip ${i}`);
+        await download(url, p, `clip ${i}`, this.#internalBaseUrl);
         clipPaths.push(p);
       }
 
@@ -287,14 +318,25 @@ export class FfmpegRenderProvider implements RenderProvider {
       } else {
         // 2b) Ad path: download + prepare overlay assets, build the ad graph.
         const musicPath = overlay.musicUrl ? join(dir, 'music.mp3') : null;
-        if (overlay.musicUrl) await download(overlay.musicUrl, musicPath as string, 'music');
+        if (overlay.musicUrl)
+          await download(overlay.musicUrl, musicPath as string, 'music', this.#internalBaseUrl);
         const iconPath = overlay.endCard.iconUrl ? join(dir, 'icon.png') : null;
         if (overlay.endCard.iconUrl)
-          await download(overlay.endCard.iconUrl, iconPath as string, 'end-card icon');
+          await download(
+            overlay.endCard.iconUrl,
+            iconPath as string,
+            'end-card icon',
+            this.#internalBaseUrl,
+          );
         const templatePaths: string[] = [];
         for (let j = 0; j < overlay.uiOverlays.length; j++) {
           const p = join(dir, `tpl${j}.png`);
-          await download(overlay.uiOverlays[j]!.templateUrl, p, `ui template ${j}`);
+          await download(
+            overlay.uiOverlays[j]!.templateUrl,
+            p,
+            `ui template ${j}`,
+            this.#internalBaseUrl,
+          );
           templatePaths.push(p);
         }
 
