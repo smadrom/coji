@@ -152,12 +152,25 @@ export function buildAdOverlay(args: {
 }
 
 /**
+ * Result of the overlay load: the built overlay (null in clean-montage mode)
+ * plus the brief's `renderOverlays` flag so callers can branch on it.
+ */
+export interface AdOverlayLoad {
+  overlay: RenderAdOverlay | null;
+  renderOverlays: boolean;
+}
+
+/**
  * DB loader: brief + ui_templates + per-clip timeline inputs → overlay with
  * every asset key resolved through `sign`. `requestTrims` (the editor's
  * unsaved positional trims) override persisted trims, mirroring
  * buildComposition's resolveTrim. Returns null when the brief is gone
  * (projects.ad_brief_id is ON DELETE SET NULL). Throws AdOverlayError (409)
  * when a clip has no provider duration AND no trim to derive its window from.
+ *
+ * Clean-montage mode (brief.render_overlays = false): the overlay is NOT built
+ * (and the fail-fast doesn't apply — a plain concat export needs no timeline),
+ * so the render ships the stitched clips only and the runner skips QC.
  */
 export async function loadAdOverlayForProject(
   db: AnyDb,
@@ -167,10 +180,13 @@ export async function loadAdOverlayForProject(
     requestTrims?: ({ startFrom: number; endAt: number } | undefined)[];
     sign: (key: string) => string | Promise<string>;
   },
-): Promise<RenderAdOverlay | null> {
+): Promise<AdOverlayLoad | null> {
   const briefRows = await db.select().from(adBriefs).where(eq(adBriefs.id, args.briefId)).limit(1);
   const brief = briefRows[0] as typeof adBriefs.$inferSelect | undefined;
   if (!brief) return null;
+
+  // Clean montage: no overlay, no QC — skip the build (and its fail-fast).
+  if (brief.renderOverlays === false) return { overlay: null, renderOverlays: false };
 
   const usedKinds = [
     ...new Set(brief.beats.map((b) => b.uiTemplate).filter((k) => k !== 'none')),
@@ -208,23 +224,26 @@ export async function loadAdOverlayForProject(
     }
   }
 
-  return buildAdOverlay({
-    brief: {
-      balanceCents: brief.balanceCents,
-      lengthSeconds: brief.lengthSeconds,
-      endCardSlogan: brief.endCardSlogan,
-      disclaimerText: brief.disclaimerText,
-      beats: brief.beats,
-    },
-    clips,
-    templates: await Promise.all(
-      templateRows.map(async (t: typeof uiTemplates.$inferSelect) => ({
-        kind: t.kind,
-        imageUrl: await args.sign(t.imageRef),
-        textRegion: t.textRegion,
-      })),
-    ),
-    endCardIconUrl: await signOptional(brief.endCardIconRef),
-    musicUrl: await signOptional(brief.musicRef),
-  });
+  return {
+    overlay: buildAdOverlay({
+      brief: {
+        balanceCents: brief.balanceCents,
+        lengthSeconds: brief.lengthSeconds,
+        endCardSlogan: brief.endCardSlogan,
+        disclaimerText: brief.disclaimerText,
+        beats: brief.beats,
+      },
+      clips,
+      templates: await Promise.all(
+        templateRows.map(async (t: typeof uiTemplates.$inferSelect) => ({
+          kind: t.kind,
+          imageUrl: await args.sign(t.imageRef),
+          textRegion: t.textRegion,
+        })),
+      ),
+      endCardIconUrl: await signOptional(brief.endCardIconRef),
+      musicUrl: await signOptional(brief.musicRef),
+    }),
+    renderOverlays: true,
+  };
 }

@@ -209,7 +209,8 @@ async function buildComposition(
   // timeline (provider durations + trims). Built for a default-order export —
   // which includes an IDENTITY selection, since the editor always sends one.
   // Only a genuine E1 reorder/delete skips it: the beat↔clip positional
-  // mapping is undefined there.
+  // mapping is undefined there. Clean-montage briefs (renderOverlays=false)
+  // get NO overlay (the loader returns overlay:null) → plain concat, no QC.
   let adOverlay: RenderAdOverlay | undefined;
   if (project.adBriefId && (selection == null || selectionIsIdentity)) {
     const loaded = await loadAdOverlayForProject(db, {
@@ -224,7 +225,7 @@ async function buildComposition(
       requestTrims: selection == null ? trims : identityTrims,
       sign: (key) => clipBrowserUrl(key),
     });
-    if (loaded) adOverlay = loaded;
+    if (loaded?.overlay) adOverlay = loaded.overlay;
   }
 
   return {
@@ -608,11 +609,13 @@ export function createDbRenderStage(db: AnyDb = defaultDb): RenderStagePort {
         .innerJoin(frames, eq(clips.frameId, frames.id))
         .where(eq(frames.projectId, projectId))
         .orderBy(clips.orderIdx);
-      return loadAdOverlayForProject(db, {
+      const loaded = await loadAdOverlayForProject(db, {
         briefId: project.adBriefId,
         clips: rows,
         sign: (key) => clipBrowserUrl(key),
       });
+      // Clean-montage briefs preview no overlay (the export won't render one).
+      return loaded?.overlay ?? null;
     },
   };
 }

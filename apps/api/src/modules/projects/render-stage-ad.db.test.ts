@@ -75,7 +75,7 @@ describe.skipIf(!RUN)('ad render stage (DB-backed)', () => {
     });
   });
 
-  async function seedProject(ad: boolean) {
+  async function seedProject(ad: boolean, opts?: { renderOverlays?: boolean }) {
     let briefId: string | null = null;
     if (ad) {
       const [avatar] = await db
@@ -99,6 +99,7 @@ describe.skipIf(!RUN)('ad render stage (DB-backed)', () => {
           endCardSlogan: 'Play. Win. Cash out.',
           musicRef: 'music/t.mp3',
           disclaimerText: 'Earnings are not guaranteed. Results may vary.',
+          renderOverlays: opts?.renderOverlays ?? true,
           beats: BEATS,
           status: 'in_production',
           avatarV1Id: avatar!.id,
@@ -254,6 +255,44 @@ describe.skipIf(!RUN)('ad render stage (DB-backed)', () => {
       'https://cdn.example/a.mp4',
     ]);
     expect(composition.adOverlay).toBeUndefined();
+  });
+
+  test('clean montage (renderOverlays=false) → default export has NO adOverlay, clips still stitch', async () => {
+    const { projectId } = await seedProject(true, { renderOverlays: false });
+    const res = await enqueueExport(db, { caller, projectId });
+    expect(res.status).toBe('enqueued');
+
+    const [job] = await db.select().from(providerJobs).where(eq(providerJobs.kind, 'render'));
+    const composition = (job!.payload as { composition: Record<string, unknown> }).composition;
+    // Plain concat output — the runner skips QC automatically (QC keys off adOverlay).
+    expect(composition.adOverlay).toBeUndefined();
+    const compClips = composition.clips as { videoUrl: string }[];
+    expect(compClips.map((c) => c.videoUrl)).toEqual([
+      'https://cdn.example/a.mp4',
+      'https://cdn.example/b.mp4',
+    ]);
+  });
+
+  test('clean montage (renderOverlays=false) → identity-selection export has NO adOverlay', async () => {
+    const { projectId } = await seedProject(true, { renderOverlays: false });
+    const clipRows = await db.select().from(clips).orderBy(clips.orderIdx);
+    // The editor always sends an explicit selection; a default-order one would
+    // normally build the overlay — a clean-montage brief never does.
+    const res = await enqueueExport(db, {
+      caller,
+      projectId,
+      clips: clipRows.map((c) => ({ clipId: c.id })),
+    });
+    expect(res.status).toBe('enqueued');
+
+    const [job] = await db.select().from(providerJobs).where(eq(providerJobs.kind, 'render'));
+    const composition = (job!.payload as { composition: Record<string, unknown> }).composition;
+    expect(composition.adOverlay).toBeUndefined();
+    const compClips = composition.clips as { videoUrl: string }[];
+    expect(compClips.map((c) => c.videoUrl)).toEqual([
+      'https://cdn.example/a.mp4',
+      'https://cdn.example/b.mp4',
+    ]);
   });
 
   test('getProjectRender surfaces the failed render job’s failureMessage', async () => {

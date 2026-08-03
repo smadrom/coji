@@ -248,7 +248,7 @@ describe('loadAdOverlayForProject null-duration fail-fast', () => {
       ],
       sign: (key) => key,
     });
-    expect(persisted!.subtitles[0]).toMatchObject({ from: 0, to: 4 });
+    expect(persisted!.overlay!.subtitles[0]).toMatchObject({ from: 0, to: 4 });
 
     const requested = await loadAdOverlayForProject(fakeDb, {
       briefId: 'brief-1',
@@ -264,6 +264,6 @@ describe('loadAdOverlayForProject null-duration fail-fast', () => {
       requestTrims: [{ startFrom: 30, endAt: 150 }],
       sign: (key) => key,
     });
-    expect(requested!.subtitles[0]).toMatchObject({ from: 0, to: 4 });
+    expect(requested!.overlay!.subtitles[0]).toMatchObject({ from: 0, to: 4 });
   });
 });
