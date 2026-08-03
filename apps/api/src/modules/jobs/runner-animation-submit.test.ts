@@ -82,6 +82,28 @@ describe('runner animation submit video params', () => {
     await executeJob(baseJob, makeProviders(captured));
     expect(captured.input?.resolution).toBeUndefined();
     expect(captured.input?.aspectRatio).toBeUndefined();
+    expect(captured.input?.prompt).toBeUndefined();
+  });
+
+  test('payload with prompt → submit receives it (the beat’s avatarAction)', async () => {
+    const captured: { input?: AnimationSubmitInput } = {};
+    const job = {
+      ...baseJob,
+      payload: { ...baseJob.payload, prompt: 'points at the phone' },
+    } as unknown as JobArg;
+    const outcome = await executeJob(job, makeProviders(captured));
+    expect(outcome).toEqual({ kind: 'deferred', externalId: 'ext_1' });
+    expect(captured.input?.prompt).toBe('points at the phone');
+  });
+
+  test('non-string prompt in the payload is ignored', async () => {
+    const captured: { input?: AnimationSubmitInput } = {};
+    const job = {
+      ...baseJob,
+      payload: { ...baseJob.payload, prompt: 42 },
+    } as unknown as JobArg;
+    await executeJob(job, makeProviders(captured));
+    expect(captured.input?.prompt).toBeUndefined();
   });
 });
 

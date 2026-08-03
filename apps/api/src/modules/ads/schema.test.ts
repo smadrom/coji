@@ -96,6 +96,7 @@ describe('ads schema validation', () => {
       endCardIconRef: null,
       musicRef: null,
       disclaimerText: 'Earnings are not guaranteed. Results may vary.',
+      renderOverlays: true,
       beats: [beat],
       lintViolations: null,
       status: 'draft',
@@ -105,5 +106,27 @@ describe('ads schema validation', () => {
       updatedAt: new Date().toISOString(),
     };
     expect(Value.Check(AdBriefSchema, dto)).toBe(true);
+  });
+
+  test('CreateAdBriefBodySchema accepts an optional renderOverlays boolean', () => {
+    const base = {
+      title: 't',
+      platform: 'google',
+      balanceCents: 500,
+      endCardSlogan: 's',
+      beats: [beat],
+    };
+    expect(Value.Check(CreateAdBriefBodySchema, { ...base, renderOverlays: false })).toBe(true);
+    expect(Value.Check(CreateAdBriefBodySchema, { ...base, renderOverlays: 'no' })).toBe(false);
+  });
+
+  test('CreateAvatarBodySchema validates imageRefs (≤5 non-empty strings)', () => {
+    const base = { name: 'Nassir', imageRef: 'avatars/1', voiceId: 'v1' };
+    expect(Value.Check(CreateAvatarBodySchema, { ...base, imageRefs: ['a', 'b'] })).toBe(true);
+    expect(Value.Check(CreateAvatarBodySchema, { ...base, imageRefs: [] })).toBe(true);
+    expect(Value.Check(CreateAvatarBodySchema, { ...base, imageRefs: [''] })).toBe(false);
+    expect(
+      Value.Check(CreateAvatarBodySchema, { ...base, imageRefs: ['a', 'b', 'c', 'd', 'e', 'f'] }),
+    ).toBe(false);
   });
 });

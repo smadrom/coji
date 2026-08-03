@@ -137,6 +137,11 @@ export interface AnimationSubmitInput {
   resolution?: string;
   /** HeyGen `aspect_ratio`: 'auto' | '16:9' | '9:16' | '4:5' | '5:4' | '1:1'. */
   aspectRatio?: string;
+  /**
+   * Optional per-clip action/camera prompt (GCO ad beats' avatarAction). Providers
+   * that support a motion prompt (Kling) use it; others ignore it.
+   */
+  prompt?: string;
   /** Webhook URL HeyGen POSTs to on completion (`callback_url`). */
   callbackUrl?: string;
   /** Encodes the `provider_jobs.id` (attempt row) — round-trip correlation. */

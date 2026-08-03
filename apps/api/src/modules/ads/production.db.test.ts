@@ -2,9 +2,10 @@
  * DB-backed test for the ad-production fan-out (GCO ad-mode).
  * GATED on TEST_DATABASE_URL / DATABASE_URL. Uses Noop providers + local-fs
  * storage — zero paid calls. Covers:
- *   - start → 2 projects in `composing` (voice locked from the avatar), 1 frame
- *     each (avatar photo), 9 clips each in beat order, 18 animation jobs + holds;
- *   - job payloads carry resolution/aspectRatio (Task 8 wiring);
+ *   - start → 2 projects in `composing` (voice locked from the avatar), K=3
+ *     angle-variant frames each (primary imageRef + 2 extra imageRefs), 9 clips
+ *     each in beat order alternating frames i % 3 with the beat's avatarAction,
+ *     18 animation jobs + holds (payload carries prompt + resolution/aspectRatio);
  *   - drain + reconcile → both projects reach clips_ready;
  *   - idempotent re-start (same project ids, no extra jobs/holds);
  *   - insufficient balance → InsufficientCreditsError, zero projects created.
@@ -18,7 +19,7 @@ import {
   NoopRenderProvider,
 } from '@coji/shared/providers';
 import type { Providers } from '@coji/shared/providers';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   adBriefs,
   avatars,
@@ -76,7 +77,8 @@ function makeBeats(): AdBeat[] {
     timeFrom: i * 6.5,
     timeTo: (i + 1) * 6.5,
     voLine,
-    avatarAction: 'talks',
+    // Distinct per beat so the per-clip avatar_action mapping is observable.
+    avatarAction: `action ${i + 1}`,
     uiTemplate: (i === 4 ? 'balance' : i === 6 ? 'paypal' : 'none') as AdBeat['uiTemplate'],
   }));
   return beats.reverse();
@@ -114,6 +116,7 @@ describe.skipIf(!RUN)('ad production (DB-backed)', () => {
         userId: caller.userId,
         name: 'A1',
         imageRef: 'avatars/1.png',
+        imageRefs: ['avatars/1-b.png', 'avatars/1-c.png'],
         voiceId: 'voice_1',
         status: 'approved',
       })
@@ -124,6 +127,7 @@ describe.skipIf(!RUN)('ad production (DB-backed)', () => {
         userId: caller.userId,
         name: 'A2',
         imageRef: 'avatars/2.png',
+        imageRefs: ['avatars/2-b.png', 'avatars/2-c.png'],
         voiceId: 'voice_2',
         status: 'approved',
       })
@@ -148,7 +152,7 @@ describe.skipIf(!RUN)('ad production (DB-backed)', () => {
     return { brief: brief as AdBriefRecord, v1: v1 as AvatarRecord, v2: v2 as AvatarRecord };
   }
 
-  test('start → V1/V2 projects with locked voice, 1 frame, 9 ordered clips, jobs + holds; drain → clips_ready', async () => {
+  test('start → V1/V2 projects with locked voice, 3 angle frames, 9 ordered clips (frame i%3 + action), jobs + holds; drain → clips_ready', async () => {
     const { brief, v1, v2 } = await seedBriefWithAvatars();
     const production = createDbAdProduction(db);
     const { projectV1Id, projectV2Id } = await production.startVersions({
@@ -168,33 +172,65 @@ describe.skipIf(!RUN)('ad production (DB-backed)', () => {
     expect(p1.avatarId).toBe(v1.id);
     expect(p2.voiceId).toBe('voice_2');
 
-    // One frame per project (the avatar photo), 9 clips in idx order.
-    for (const [project, voicelessAvatar] of [
+    // K=3 angle-variant frames per project (primary + 2 extras), 9 clips in idx
+    // order alternating frames i % 3 and carrying the beat's avatarAction.
+    for (const [project, avatar] of [
       [p1, v1],
       [p2, v2],
     ] as const) {
-      const frameRows = await db.select().from(frames).where(eq(frames.projectId, project.id));
-      expect(frameRows).toHaveLength(1);
-      expect(frameRows[0]!.imageRef).toBe(voicelessAvatar.imageRef);
-      expect(frameRows[0]!.status).toBe('completed');
+      const frameRows = await db
+        .select()
+        .from(frames)
+        .where(eq(frames.projectId, project.id))
+        .orderBy(frames.idx);
+      expect(frameRows).toHaveLength(3);
+      expect(frameRows.map((f) => f.imageRef)).toEqual([
+        avatar.imageRef,
+        ...(avatar.imageRefs ?? []),
+      ]);
+      expect(frameRows.map((f) => f.caption)).toEqual([
+        `${avatar.name} angle 0`,
+        `${avatar.name} angle 1`,
+        `${avatar.name} angle 2`,
+      ]);
+      expect(frameRows.every((f) => f.status === 'completed')).toBe(true);
 
       const clipRows = await db
         .select()
         .from(clips)
-        .where(eq(clips.frameId, frameRows[0]!.id))
+        .where(
+          inArray(
+            clips.frameId,
+            frameRows.map((f) => f.id),
+          ),
+        )
         .orderBy(clips.orderIdx);
       expect(clipRows).toHaveLength(9);
       expect(clipRows.map((c) => c.orderIdx)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
       expect(clipRows[0]!.script).toBe('Okay, I have to show you guys something real quick.');
       expect(clipRows[4]!.script).toContain('balance on my screen');
-      expect(clipRows.every((c) => c.frameId === frameRows[0]!.id)).toBe(true);
+      // Angle alternation: clip at sorted position i animates frame idx i % 3
+      // (adjacent beats never share an angle) and keeps the beat's action.
+      for (const [i, clip] of clipRows.entries()) {
+        expect(clip.frameId).toBe(frameRows[i % 3]!.id);
+        expect(clip.avatarAction).toBe(`action ${i + 1}`);
+      }
     }
 
-    // 18 animation jobs, payload carries resolution/aspectRatio (Task 8).
+    // 18 animation jobs, payload carries resolution/aspectRatio (Task 8) and the
+    // beat's avatarAction as the provider prompt.
     const jobs = await db.select().from(providerJobs).where(eq(providerJobs.kind, 'animation'));
     expect(jobs).toHaveLength(18);
     expect(jobs[0]!.payload.resolution).toBe('1080p');
     expect(jobs[0]!.payload.aspectRatio).toBe('9:16');
+    const actionByClipId = new Map(
+      (await db.select().from(clips)).map((c) => [c.id, c.avatarAction] as const),
+    );
+    for (const job of jobs) {
+      const action = actionByClipId.get(String(job.payload.clipId));
+      expect(action).toMatch(/^action \d+$/);
+      expect(job.payload.prompt).toBe(action);
+    }
 
     // Holds: 2 × 9 × per_clip.
     expect(await db.transaction((tx) => balance(tx, caller.userId))).toBe(1000 - 18 * PER_CLIP);

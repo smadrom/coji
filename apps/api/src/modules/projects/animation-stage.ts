@@ -227,8 +227,19 @@ async function ensureVoScript(
   return generated;
 }
 
-/** A composition clip to animate: its id, its source frame, and its VO line. */
-type ComposedClip = { clipId: string; frameId: string; frameRef: string; script: string };
+/** A composition clip to animate: its id, its source frame, its VO line, and its action prompt. */
+type ComposedClip = {
+  clipId: string;
+  frameId: string;
+  frameRef: string;
+  script: string;
+  avatarAction: string | null;
+};
+
+/** A clip's avatar action becomes the animation job's per-clip prompt (empty → omitted). */
+function clipPromptExtra(avatarAction: string | null | undefined): { prompt?: string } {
+  return avatarAction?.trim() ? { prompt: avatarAction } : {};
+}
 
 /**
  * Resolve the clips to animate for a project, in order_idx order. Returns the
@@ -255,6 +266,7 @@ async function resolveComposedClips(
       frameId: clips.frameId,
       frameRef: frames.imageRef,
       script: clips.script,
+      avatarAction: clips.avatarAction,
     })
     .from(clips)
     .innerJoin(frames, eq(clips.frameId, frames.id))
@@ -263,13 +275,25 @@ async function resolveComposedClips(
 
   if (existing.length > 0) {
     return existing.map(
-      (c: { clipId: string; frameId: string; frameRef: string | null; script: string }) => {
+      (c: {
+        clipId: string;
+        frameId: string;
+        frameRef: string | null;
+        script: string;
+        avatarAction: string | null;
+      }) => {
         if (!c.frameRef) {
           throw new InvalidStateError(
             `clip ${c.clipId} source frame has no image_ref; image stage incomplete`,
           );
         }
-        return { clipId: c.clipId, frameId: c.frameId, frameRef: c.frameRef, script: c.script };
+        return {
+          clipId: c.clipId,
+          frameId: c.frameId,
+          frameRef: c.frameRef,
+          script: c.script,
+          avatarAction: c.avatarAction,
+        };
       },
     );
   }
@@ -303,6 +327,8 @@ async function resolveComposedClips(
       frameId: frame.id,
       frameRef: frame.imageRef,
       script,
+      // Legacy auto-seed (UGC): no per-clip action prompt.
+      avatarAction: null,
     });
   }
   return seeded;
@@ -386,11 +412,13 @@ export async function enqueueAnimation(
           idempotencyKey: animationIdempotencyKey(clip.clipId, attempt),
           // payload.clipId is the CANONICAL settlement key (WS5); frameId is kept
           // for back-compat/debugging; frameRef + audio drive the HeyGen submit.
+          // prompt (the beat's avatarAction) drives the provider's motion prompt.
           payload: {
             clipId: clip.clipId,
             frameId: clip.frameId,
             frameRef: clip.frameRef,
             audio,
+            ...clipPromptExtra(clip.avatarAction),
             ...animationPayloadExtras(project),
           },
         })
@@ -455,9 +483,19 @@ async function loadClipForAnimate(
     audioUrl: string | null;
   },
   clipId: string,
-): Promise<{ frameId: string; frameRef: string; audio: AudioPayload }> {
+): Promise<{
+  frameId: string;
+  frameRef: string;
+  audio: AudioPayload;
+  avatarAction: string | null;
+}> {
   const rows = await tx
-    .select({ frameId: clips.frameId, frameRef: frames.imageRef, script: clips.script })
+    .select({
+      frameId: clips.frameId,
+      frameRef: frames.imageRef,
+      script: clips.script,
+      avatarAction: clips.avatarAction,
+    })
     .from(clips)
     .innerJoin(frames, eq(clips.frameId, frames.id))
     .where(and(eq(clips.id, clipId), eq(frames.projectId, project.id)))
@@ -466,7 +504,12 @@ async function loadClipForAnimate(
   if (!row) throw new InvalidStateError(`clip ${clipId} not found on project`);
   if (!row.frameRef) throw new InvalidStateError(`clip ${clipId} source frame has no image_ref`);
   const audio = resolveClipAudioPayload(project, row.script ?? '');
-  return { frameId: row.frameId as string, frameRef: row.frameRef as string, audio };
+  return {
+    frameId: row.frameId as string,
+    frameRef: row.frameRef as string,
+    audio,
+    avatarAction: row.avatarAction,
+  };
 }
 
 /**
@@ -490,7 +533,11 @@ export async function retryAnimationClip(
   }
 
   return db.transaction(async (tx: AnyDb) => {
-    const { frameId, frameRef, audio } = await loadClipForAnimate(tx, project, clipId);
+    const { frameId, frameRef, audio, avatarAction } = await loadClipForAnimate(
+      tx,
+      project,
+      clipId,
+    );
     const attempt = await nextClipAttempt(tx, projectId, clipId);
 
     const perClip = await unitPrice(tx, 'animation');
@@ -513,7 +560,14 @@ export async function retryAnimationClip(
         status: 'pending',
         attempts: attempt,
         idempotencyKey: animationIdempotencyKey(clipId, attempt),
-        payload: { clipId, frameId, frameRef, audio, ...animationPayloadExtras(project) },
+        payload: {
+          clipId,
+          frameId,
+          frameRef,
+          audio,
+          ...clipPromptExtra(avatarAction),
+          ...animationPayloadExtras(project),
+        },
       })
       .returning({ id: providerJobs.id });
 
@@ -593,7 +647,11 @@ export async function reanimateClip(
   }
 
   return db.transaction(async (tx: AnyDb) => {
-    const { frameId, frameRef, audio } = await loadClipForAnimate(tx, project, clipId);
+    const { frameId, frameRef, audio, avatarAction } = await loadClipForAnimate(
+      tx,
+      project,
+      clipId,
+    );
     const attempt = await nextClipAttempt(tx, projectId, clipId);
 
     const perClip = await unitPrice(tx, 'animation');
@@ -626,7 +684,14 @@ export async function reanimateClip(
         status: 'pending',
         attempts: attempt,
         idempotencyKey: animationIdempotencyKey(clipId, attempt),
-        payload: { clipId, frameId, frameRef, audio, ...animationPayloadExtras(project) },
+        payload: {
+          clipId,
+          frameId,
+          frameRef,
+          audio,
+          ...clipPromptExtra(avatarAction),
+          ...animationPayloadExtras(project),
+        },
       })
       .returning({ id: providerJobs.id });
 

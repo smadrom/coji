@@ -172,6 +172,19 @@ describe('briefs + lint', () => {
     expect(updated.lintViolations).toEqual([]);
   });
 
+  test('renderOverlays round-trips (default true; false on create; flippable on update)', async () => {
+    const { service } = build();
+    const def = await service.createBrief(caller, cleanBriefInput());
+    expect(def.renderOverlays).toBe(true);
+    const clean = await service.createBrief(caller, {
+      ...cleanBriefInput(),
+      renderOverlays: false,
+    });
+    expect(clean.renderOverlays).toBe(false);
+    const flipped = await service.updateBrief(caller, def.id, { renderOverlays: false });
+    expect(flipped.renderOverlays).toBe(false);
+  });
+
   test('getBrief: unknown → 404; cross-user → OwnershipError (404)', async () => {
     const { service } = build();
     const created = await service.createBrief(caller, cleanBriefInput());
@@ -275,6 +288,27 @@ describe('avatars', () => {
     expect(a.status).toBe('pending');
     expect((await service.setAvatarStatus(caller, a.id, 'approved')).status).toBe('approved');
     expect((await service.setAvatarStatus(caller, a.id, 'rejected')).status).toBe('rejected');
+  });
+
+  test('imageRefs round-trip: default null, array when provided', async () => {
+    const { service } = build();
+    const plain = await service.createAvatar(caller, {
+      name: 'P',
+      imageRef: 'avatars/p.png',
+      voiceId: 'vp',
+    });
+    expect(plain.imageRefs).toBeNull();
+    const multi = await service.createAvatar(caller, {
+      name: 'M',
+      imageRef: 'avatars/m.png',
+      imageRefs: ['avatars/m-2.png', 'avatars/m-3.png'],
+      voiceId: 'vm',
+    });
+    expect(multi.imageRefs).toEqual(['avatars/m-2.png', 'avatars/m-3.png']);
+    expect((await service.listAvatars(caller)).find((a) => a.id === multi.id)?.imageRefs).toEqual([
+      'avatars/m-2.png',
+      'avatars/m-3.png',
+    ]);
   });
 
   test('cross-user approve → OwnershipError; listAvatars is owner-scoped', async () => {

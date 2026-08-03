@@ -4,12 +4,14 @@
  *
  * Per version, in ONE transaction: a project created DIRECTLY in `composing`
  * (image stage + preview gate don't apply — the avatar is already approved;
- * the FSM is untouched: initial status is set at insert, no transition), one
- * `completed` frame (the avatar's reference photo — ALL clips animate it, so
- * face/eyes/background are consistent by construction), and N clips from the
- * beats (script = voLine, order_idx = sorted position). Then the EXISTING
- * `enqueueAnimation` places the per-clip holds + jobs (idempotent on the job
- * set, so a re-start after a top-up is safe and never double-charges).
+ * the FSM is untouched: initial status is set at insert, no transition), K
+ * `completed` frames (the avatar's angle variants: the primary `imageRef` plus
+ * any extra `imageRefs`; K=1 when the avatar has a single angle), and N clips
+ * from the beats (script = voLine, order_idx = sorted position, frame = variant
+ * `i % K` so adjacent beats never share an angle for K≥2, avatar_action = the
+ * beat's avatarAction → the animation provider's per-clip prompt). Then the
+ * EXISTING `enqueueAnimation` places the per-clip holds + jobs (idempotent on
+ * the job set, so a re-start after a top-up is safe and never double-charges).
  *
  * projects.voice_id = avatar.voice_id — the voice is LOCKED for every clip of
  * every version (fixes the "accent switches mid-video" defect class).
@@ -72,21 +74,31 @@ export function createDbAdProduction(db: AnyDb = defaultDb): AdProductionPort {
                 avatarId: avatar.id,
               })
               .returning();
-            const [frame] = await tx
+            // Angle variants: the primary photo is index 0, extras follow. One
+            // completed frame per variant; clips alternate variants (i % K) so
+            // adjacent beats never share an angle for K≥2 (visual attention).
+            const variants = [avatar.imageRef, ...(avatar.imageRefs ?? [])];
+            const frameRows = await tx
               .insert(frames)
-              .values({
-                projectId: project.id,
-                idx: 0,
-                imageRef: avatar.imageRef,
-                caption: avatar.name,
-                status: 'completed',
-              })
+              .values(
+                variants.map((variant, idx) => ({
+                  projectId: project.id,
+                  idx,
+                  imageRef: variant,
+                  caption: `${avatar.name} angle ${idx}`,
+                  status: 'completed' as const,
+                })),
+              )
               .returning();
+            const frameByIdx = new Map<number, string>(
+              frameRows.map((f: { id: string; idx: number }) => [f.idx, f.id]),
+            );
             await tx.insert(clips).values(
               sortedBeats.map((beat, orderIdx) => ({
-                frameId: frame.id,
+                frameId: frameByIdx.get(orderIdx % variants.length) as string,
                 script: beat.voLine,
                 orderIdx,
+                avatarAction: beat.avatarAction,
                 status: 'pending' as const,
                 attempt: 0,
               })),

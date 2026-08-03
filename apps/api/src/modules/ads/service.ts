@@ -41,6 +41,8 @@ export interface AdBriefRecord {
   endCardIconRef: string | null;
   musicRef: string | null;
   disclaimerText: string;
+  /** Clean-montage mode: false → export is the plain stitched clips (no overlays/QC). */
+  renderOverlays: boolean;
   beats: AdBeat[];
   lintViolations: LintViolation[] | null;
   status: AdBriefStatus;
@@ -55,6 +57,8 @@ export interface AvatarRecord {
   userId: string;
   name: string;
   imageRef: string;
+  /** Extra angle-variant photo keys (null = single angle). */
+  imageRefs: string[] | null;
   voiceId: string;
   locale: string;
   gender: string;
@@ -191,6 +195,7 @@ export function toBriefDto(r: AdBriefRecord): AdBriefDto {
     endCardIconRef: r.endCardIconRef,
     musicRef: r.musicRef,
     disclaimerText: r.disclaimerText,
+    renderOverlays: r.renderOverlays,
     beats: r.beats,
     lintViolations: r.lintViolations,
     status: r.status,
@@ -207,6 +212,7 @@ export function toAvatarDto(r: AvatarRecord): AvatarDto {
     userId: r.userId,
     name: r.name,
     imageRef: r.imageRef,
+    imageRefs: r.imageRefs,
     voiceId: r.voiceId,
     locale: r.locale,
     gender: r.gender,

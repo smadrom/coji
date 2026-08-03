@@ -144,4 +144,44 @@ describe.skipIf(!RUN)('ads repository (DB-backed)', () => {
     expect(mine).toHaveLength(1);
     expect(mine[0]!.name).toBe('Nassir');
   });
+
+  test('renderOverlays + imageRefs round-trip (defaults true / null)', async () => {
+    const base = {
+      userId: 'u1',
+      title: 't',
+      platform: 'applovin' as const,
+      balanceCents: 100,
+      endCardSlogan: 's',
+      beats: BEATS,
+      status: 'ready' as const,
+      lintViolations: [],
+    };
+    const def = await repo().createBrief(base);
+    expect(def.renderOverlays).toBe(true);
+    const clean = await repo().createBrief({ ...base, renderOverlays: false });
+    expect(clean.renderOverlays).toBe(false);
+    expect((await repo().findBriefById(clean.id))!.renderOverlays).toBe(false);
+    const flipped = await repo().updateBrief(def.id, { renderOverlays: false });
+    expect(flipped!.renderOverlays).toBe(false);
+
+    const plainAvatar = await repo().createAvatar({
+      userId: 'u1',
+      name: 'Plain',
+      imageRef: 'avatars/1.png',
+      voiceId: 'v1',
+    });
+    expect(plainAvatar.imageRefs).toBeNull();
+    const multi = await repo().createAvatar({
+      userId: 'u1',
+      name: 'Multi',
+      imageRef: 'avatars/m.png',
+      imageRefs: ['avatars/m-2.png', 'avatars/m-3.png'],
+      voiceId: 'v2',
+    });
+    expect(multi.imageRefs).toEqual(['avatars/m-2.png', 'avatars/m-3.png']);
+    expect((await repo().findAvatarById(multi.id))!.imageRefs).toEqual([
+      'avatars/m-2.png',
+      'avatars/m-3.png',
+    ]);
+  });
 });

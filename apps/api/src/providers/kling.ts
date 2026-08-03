@@ -131,7 +131,8 @@ export class KlingAnimationProvider implements AnimationProvider {
     const resp = await this.#submitJob(this.#avatarModel, {
       image_url: imageUrl,
       audio_url: audioUrl,
-      prompt: this.#avatarPrompt,
+      // Per-call prompt (the beat's avatarAction) wins over the provider default.
+      prompt: input.prompt ?? this.#avatarPrompt,
     });
     return { externalId: resp.request_id };
   }

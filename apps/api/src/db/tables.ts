@@ -212,6 +212,12 @@ export const clips = pgTable(
      * Legacy rows backfilled to the source frame's idx.
      */
     orderIdx: integer('order_idx').default(0).notNull(),
+    /**
+     * Per-clip avatar action/camera prompt (GCO ad-mode, from the beat's
+     * avatarAction) — passed to the animation provider as the clip's prompt.
+     * Null for UGC projects (provider default applies).
+     */
+    avatarAction: text('avatar_action'),
     heygenVideoId: text('heygen_video_id'),
     videoUrl: text('video_url'),
     /** Real clip length in seconds (from HeyGen); drives the editor timeline. */
@@ -361,8 +367,14 @@ export const avatars = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     userId: text('user_id').notNull(),
     name: text('name').notNull(),
-    /** Reference photo — the object-storage KEY (becomes the project's single frame). */
+    /** Reference photo — the object-storage KEY (becomes the project's primary frame). */
     imageRef: text('image_ref').notNull(),
+    /**
+     * Extra angle-variant photo storage keys (GCO ad-mode). `imageRef` stays the
+     * primary variant (index 0); production fans out one frame per variant and
+     * alternates them across the clips (visual attention). Null = single angle.
+     */
+    imageRefs: jsonb('image_refs').$type<string[]>(),
     voiceId: text('voice_id').notNull(),
     locale: text('locale').default('en-US').notNull(),
     gender: text('gender').default('female').notNull(),
@@ -393,6 +405,12 @@ export const adBriefs = pgTable(
       .default('Earnings are not guaranteed. Results may vary.')
       .notNull(),
     beats: jsonb('beats').$type<AdBeat[]>().notNull(),
+    /**
+     * Clean-montage mode (GCO ad-mode): false → the export is ONLY the stitched
+     * clips (no subtitles/ticker/end card/UI overlays → no adOverlay → no QC);
+     * the operator adds graphics in their own editor. Default true (full ad).
+     */
+    renderOverlays: boolean('render_overlays').default(true).notNull(),
     lintViolations: jsonb('lint_violations').$type<LintViolation[]>(),
     status: adBriefStatusEnum('status').default('draft').notNull(),
     avatarV1Id: uuid('avatar_v1_id').references(() => avatars.id, { onDelete: 'set null' }),

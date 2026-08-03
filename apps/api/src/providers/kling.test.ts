@@ -148,6 +148,30 @@ describe('KlingAnimationProvider.submit', () => {
     expect(avatarCall?.body).toMatchObject({ audio_url: 'https://example.com/vo.mp3' });
   });
 
+  it('per-call prompt overrides the provider default in the avatar submit body', async () => {
+    const calls: FetchCall[] = [];
+    globalThis.fetch = stubSubmitFlow(calls);
+    const { storage } = makeStorage({ ttsExists: true });
+
+    const provider = new KlingAnimationProvider(FAKE_KEY, storage, {
+      ttsPollIntervalMs: 1,
+      avatarPrompt: 'provider default',
+    });
+    await provider.submit({
+      frameRef: FRAME_REF,
+      audio: TTS_AUDIO,
+      callbackId: 'job-1',
+      prompt: 'holds up the phone',
+    });
+    let avatarCall = calls.find((c) => c.method === 'POST' && c.url.includes(AVATAR_MODEL));
+    expect((avatarCall?.body as { prompt?: string }).prompt).toBe('holds up the phone');
+
+    calls.length = 0;
+    await provider.submit({ frameRef: FRAME_REF, audio: TTS_AUDIO, callbackId: 'job-1' });
+    avatarCall = calls.find((c) => c.method === 'POST' && c.url.includes(AVATAR_MODEL));
+    expect((avatarCall?.body as { prompt?: string }).prompt).toBe('provider default');
+  });
+
   it('rejects an unknown voice_id terminally without any fetch', async () => {
     const calls: FetchCall[] = [];
     globalThis.fetch = stubSubmitFlow(calls);

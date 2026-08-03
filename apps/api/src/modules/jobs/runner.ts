@@ -210,6 +210,8 @@ export async function executeJob(
           typeof job.payload.resolution === 'string' ? job.payload.resolution : undefined;
         const aspectRatio =
           typeof job.payload.aspectRatio === 'string' ? job.payload.aspectRatio : undefined;
+        // Per-clip action/camera prompt (GCO ad beats) — optional on the seam.
+        const prompt = typeof job.payload.prompt === 'string' ? job.payload.prompt : undefined;
         try {
           const { externalId } = await providers.animation.submit({
             frameRef,
@@ -217,6 +219,7 @@ export async function executeJob(
             callbackId: job.id, // encodes provider_jobs.id for the webhook
             resolution,
             aspectRatio,
+            prompt,
           });
           return { kind: 'deferred', externalId };
         } catch (err) {

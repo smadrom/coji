@@ -101,6 +101,11 @@ export const CreateAdBriefBodySchema = t.Object({
   endCardIconRef: t.Optional(t.Union([t.String(), t.Null()])),
   musicRef: t.Optional(t.Union([t.String(), t.Null()])),
   disclaimerText: t.Optional(t.String({ minLength: 1 })),
+  /**
+   * Clean-montage mode: false → the export is the stitched clips ONLY (no
+   * subtitles/ticker/end card/UI overlays, no QC). Default true (full ad).
+   */
+  renderOverlays: t.Optional(t.Boolean()),
   beats: t.Array(AdBeatSchema, { minItems: 1, maxItems: MAX_AD_BEATS }),
 });
 export type CreateAdBriefBodyDto = Static<typeof CreateAdBriefBodySchema>;
@@ -119,6 +124,7 @@ export const AdBriefSchema = t.Object({
   endCardIconRef: t.Union([t.String(), t.Null()]),
   musicRef: t.Union([t.String(), t.Null()]),
   disclaimerText: t.String(),
+  renderOverlays: t.Boolean(),
   beats: t.Array(AdBeatSchema),
   lintViolations: t.Union([t.Array(LintViolationSchema), t.Null()]),
   status: AdBriefStatusSchema,
@@ -157,6 +163,8 @@ export const AdVersionProjectListSchema = t.Array(AdVersionProjectSchema);
 export const CreateAvatarBodySchema = t.Object({
   name: t.String({ minLength: 1 }),
   imageRef: t.String({ minLength: 1 }),
+  /** Extra angle-variant photo keys (max 5); imageRef stays the primary variant. */
+  imageRefs: t.Optional(t.Array(t.String({ minLength: 1 }), { maxItems: 5 })),
   voiceId: t.String({ minLength: 1 }),
   locale: t.Optional(t.String({ minLength: 1 })),
   gender: t.Optional(t.Union([t.Literal('female'), t.Literal('male')])),
@@ -168,6 +176,8 @@ export const AvatarSchema = t.Object({
   userId: t.String(),
   name: t.String(),
   imageRef: t.String(),
+  /** Extra angle-variant photo keys (null = single angle). */
+  imageRefs: t.Union([t.Array(t.String()), t.Null()]),
   // Browser-loadable signed URL of the reference photo (null when no signer
   // is configured, e.g. in-memory test wiring).
   imageUrl: t.Optional(t.Union([t.String(), t.Null()])),
