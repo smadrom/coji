@@ -108,5 +108,17 @@ export function createDbAdProduction(db: AnyDb = defaultDb): AdProductionPort {
         projectV2Id: out.projectV2Id as string,
       };
     },
+
+    async versionProjects(briefId) {
+      const rows = await db
+        .select({ id: projects.id, versionLabel: projects.versionLabel, status: projects.status })
+        .from(projects)
+        .where(eq(projects.adBriefId, briefId));
+      return rows.map((r: { id: string; versionLabel: string | null; status: string }) => ({
+        projectId: r.id,
+        versionLabel: r.versionLabel ?? '',
+        status: r.status,
+      }));
+    },
   };
 }

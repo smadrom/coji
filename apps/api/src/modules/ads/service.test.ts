@@ -118,6 +118,20 @@ function makeProduction(): AdProductionPort & { calls: { briefId: string }[] } {
         projectV2Id: 'aaaaaaaa-0000-0000-0000-000000000002',
       };
     },
+    async versionProjects() {
+      return [
+        {
+          projectId: 'aaaaaaaa-0000-0000-0000-000000000001',
+          versionLabel: 'V1',
+          status: 'rendered',
+        },
+        {
+          projectId: 'aaaaaaaa-0000-0000-0000-000000000002',
+          versionLabel: 'V2',
+          status: 'editing',
+        },
+      ];
+    },
   };
 }
 
@@ -274,5 +288,18 @@ describe('avatars', () => {
       service.setAvatarStatus({ userId: 'attacker' }, a.id, 'approved'),
     ).rejects.toBeInstanceOf(OwnershipError);
     expect(await service.listAvatars({ userId: 'attacker' })).toEqual([]);
+  });
+});
+
+describe('version projects', () => {
+  test('owner gets the V1/V2 project ids + statuses; cross-user → OwnershipError', async () => {
+    const { service } = build();
+    const brief = await service.createBrief(caller, cleanBriefInput());
+    const rows = await service.versionProjects(caller, brief.id);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ versionLabel: 'V1', status: 'rendered' });
+    await expect(service.versionProjects({ userId: 'attacker' }, brief.id)).rejects.toBeInstanceOf(
+      OwnershipError,
+    );
   });
 });

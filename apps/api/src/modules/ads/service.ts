@@ -103,6 +103,15 @@ export interface AdProductionPort {
     brief: AdBriefRecord;
     avatars: { v1: AvatarRecord; v2: AvatarRecord };
   }): Promise<{ projectV1Id: string; projectV2Id: string }>;
+  /** The version projects spawned from this brief (empty before any start). */
+  versionProjects(briefId: string): Promise<AdVersionProject[]>;
+}
+
+/** A version project spawned from a brief (V1/V2), for the brief page. */
+export interface AdVersionProject {
+  projectId: string;
+  versionLabel: string;
+  status: string;
 }
 
 /** Avatar reference-photo store (object storage in prod, fake in tests). */
@@ -330,6 +339,12 @@ export function createAdsService(
         avatarV2Id: v2.id,
       });
       return { briefId, status: 'in_production', projectV1Id, projectV2Id };
+    },
+
+    /** The brief's V1/V2 projects with their live FSM status (owner only). */
+    async versionProjects(caller: AuthContext, briefId: string): Promise<AdVersionProject[]> {
+      await ownedBriefOrThrow(caller, briefId);
+      return requireProduction().versionProjects(briefId);
     },
 
     // --- Avatars ---

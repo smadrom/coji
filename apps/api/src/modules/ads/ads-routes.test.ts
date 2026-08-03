@@ -109,6 +109,20 @@ function buildApp() {
         projectV2Id: 'aaaaaaaa-0000-0000-0000-000000000002',
       };
     },
+    async versionProjects() {
+      return [
+        {
+          projectId: 'aaaaaaaa-0000-0000-0000-000000000001',
+          versionLabel: 'V1',
+          status: 'rendered',
+        },
+        {
+          projectId: 'aaaaaaaa-0000-0000-0000-000000000002',
+          versionLabel: 'V2',
+          status: 'editing',
+        },
+      ];
+    },
   };
   const service = createAdsService(createInMemoryAdsRepository(), production, {
     signPhoto: (key) => `/signed/${key}`,
@@ -303,6 +317,31 @@ describe('POST /ads/briefs/:id/start', () => {
     expect(body.status).toBe('in_production');
     expect(body.projectV1Id).toBe('aaaaaaaa-0000-0000-0000-000000000001');
     expect(ctx.productionCalls).toEqual([{ briefId: brief.id }]);
+  });
+});
+
+describe('GET /ads/briefs/:id/projects', () => {
+  test('owner → 200 + version rows; cross-user → 404', async () => {
+    const { brief } = await newBrief();
+    const res = await ctx.app.handle(
+      new Request(`http://localhost/ads/briefs/${brief.id}/projects`, {
+        headers: authHeaders('owner'),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const rows = (await res.json()) as {
+      projectId: string;
+      versionLabel: string;
+      status: string;
+    }[];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.versionLabel).toBe('V1');
+    const cross = await ctx.app.handle(
+      new Request(`http://localhost/ads/briefs/${brief.id}/projects`, {
+        headers: authHeaders('attacker'),
+      }),
+    );
+    expect(cross.status).toBe(404);
   });
 });
 

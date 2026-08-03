@@ -145,6 +145,13 @@ export const StartVersionsResponseSchema = t.Object({
 });
 export type StartVersionsResponseDto = Static<typeof StartVersionsResponseSchema>;
 
+export const AdVersionProjectSchema = t.Object({
+  projectId: t.String({ format: 'uuid' }),
+  versionLabel: t.String(),
+  status: t.String(),
+});
+export const AdVersionProjectListSchema = t.Array(AdVersionProjectSchema);
+
 // --- Avatars ---------------------------------------------------------------
 
 export const CreateAvatarBodySchema = t.Object({

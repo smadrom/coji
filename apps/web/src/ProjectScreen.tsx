@@ -65,6 +65,7 @@ import { ApiError, type ProjectDetailWithFrames, getProject } from './api.ts';
 import { ReEditButton } from './components/ReEditButton.tsx';
 import { ShareButton } from './components/ShareButton.tsx';
 import { Button } from './components/ui.tsx';
+import { parseQcFailures } from './lib/parseQcReport.ts';
 
 /** Coarse stage buckets derived from the FSM status. */
 type Stage = 'generating' | 'preview' | 'composing' | 'animating' | 'editor' | 'done' | 'error';
@@ -233,6 +234,8 @@ export function ProjectScreen({ refreshBalance }: { refreshBalance: () => void }
         const render = project.render;
         const outputUrl = render?.outputUrl ?? null;
         const renderFailed = render?.status === 'failed';
+        // Ad renders: the failure message may be a structured tech-QC report.
+        const qcFailures = parseQcFailures(render?.failureMessage);
         // The render output is served SAME-ORIGIN (/files) so the <video> plays
         // inline in Brave (Gotchas #13) and the download isn't a third-party hit.
         return (
@@ -243,13 +246,34 @@ export function ProjectScreen({ refreshBalance }: { refreshBalance: () => void }
             >
               {renderFailed ? (
                 <>
-                  <h1 className="card-title">Export failed</h1>
+                  <h1 className="card-title">
+                    {qcFailures ? 'Export failed tech QC' : 'Export failed'}
+                  </h1>
                   <p className="card-subtitle">
-                    The final render didn't complete. Re-open the editor to export again.
+                    {qcFailures
+                      ? 'The rendered video did not pass the automated technical checks. Re-open the editor, adjust, and export again.'
+                      : 'The final render didn’t complete. Re-open the editor to export again.'}
                   </p>
-                  <div className="banner banner-error" style={{ fontSize: '0.85rem' }}>
-                    Your clips are safe — only the final stitch failed.
-                  </div>
+                  {qcFailures ? (
+                    <div
+                      className="banner banner-error"
+                      style={{ fontSize: '0.85rem', textAlign: 'left' }}
+                      data-testid="qc-failures"
+                    >
+                      <strong>Tech QC report</strong>
+                      <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.2rem' }}>
+                        {qcFailures.map((f) => (
+                          <li key={f.rule}>
+                            <code>{f.rule}</code>: expected {f.expected}, got {f.actual}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <div className="banner banner-error" style={{ fontSize: '0.85rem' }}>
+                      Your clips are safe — only the final stitch failed.
+                    </div>
+                  )}
                   <div className="btn-row" style={{ justifyContent: 'center' }}>
                     <ReEditButton projectId={project.id} onReopened={reload} />
                     <Button variant="ghost" onClick={() => navigate('/')}>

@@ -12,6 +12,7 @@ import { createStoragePhotoStore } from './photo-store.ts';
 import {
   AdBriefListSchema,
   AdBriefSchema,
+  AdVersionProjectListSchema,
   AvatarListSchema,
   AvatarPhotoResponseSchema,
   AvatarSchema,
@@ -176,6 +177,21 @@ export function adsRoutes(service: AdsService, photoStore: PhotoStore = createSt
           response: StartVersionsResponseSchema,
           detail: {
             summary: 'Start V1/V2 production (2 projects + animation jobs)',
+            tags: ['ads'],
+          },
+        },
+      )
+      .get(
+        '/briefs/:id/projects',
+        async ({ params, request }) => {
+          const caller = await requireAuth(request.headers);
+          return service.versionProjects(caller, params.id);
+        },
+        {
+          params: t.Object({ id: t.String({ format: 'uuid' }) }),
+          response: AdVersionProjectListSchema,
+          detail: {
+            summary: 'The brief’s V1/V2 projects with their live status',
             tags: ['ads'],
           },
         },

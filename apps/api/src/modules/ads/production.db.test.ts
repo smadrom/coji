@@ -206,6 +206,12 @@ describe.skipIf(!RUN)('ad production (DB-backed)', () => {
       expect(p!.status).toBe('clips_ready');
       expect(p!.creditsSpent).toBe(9 * PER_CLIP);
     }
+
+    // versionProjects exposes the fan-out for the brief page.
+    const versions = await production.versionProjects(brief.id);
+    expect(versions).toHaveLength(2);
+    expect(versions.find((v) => v.versionLabel === 'V1')!.status).toBe('clips_ready');
+    expect(versions.find((v) => v.versionLabel === 'V2')!.projectId).toBe(projectV2Id);
   });
 
   test('idempotent re-start → same project ids, no extra jobs or holds', async () => {

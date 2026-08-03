@@ -573,6 +573,37 @@ export async function updateBrief(id: string, patch: Partial<AdBriefInput>): Pro
   return unwrap<AdBrief>(result);
 }
 
+export interface AdVersionProject {
+  projectId: string;
+  versionLabel: string;
+  status: string;
+}
+
+export interface StartVersionsResult {
+  briefId: string;
+  status: AdBriefStatus;
+  projectV1Id: string;
+  projectV2Id: string;
+}
+
+/** POST /ads/briefs/:id/start — fan out V1/V2 production (two approved avatars). */
+export async function startBrief(
+  id: string,
+  avatarV1Id: string,
+  avatarV2Id: string,
+): Promise<StartVersionsResult> {
+  const result = await api.ads
+    .briefs({ id })
+    .start.post({ avatarV1Id, avatarV2Id }, { headers: authHeaders() });
+  return unwrap<StartVersionsResult>(result);
+}
+
+/** GET /ads/briefs/:id/projects — the spawned V1/V2 projects + live status. */
+export async function getBriefProjects(id: string): Promise<AdVersionProject[]> {
+  const result = await api.ads.briefs({ id }).projects.get({ headers: authHeaders() });
+  return unwrap<AdVersionProject[]>(result);
+}
+
 // ---------------------------------------------------------------------------
 // Storyboard parsing (AI)
 // ---------------------------------------------------------------------------

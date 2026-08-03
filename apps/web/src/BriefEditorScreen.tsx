@@ -11,7 +11,18 @@
 
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { type AdBeat, type AdBrief, ApiError, getBrief, updateBrief } from './api.ts';
+import {
+  type AdAvatar,
+  type AdBeat,
+  type AdBrief,
+  type AdVersionProject,
+  ApiError,
+  getBrief,
+  getBriefProjects,
+  listAvatars,
+  startBrief,
+  updateBrief,
+} from './api.ts';
 import { Button } from './components/ui.tsx';
 import { centsToDollars, dollarsToCents, reindexBeats, validateBeats } from './lib/briefBeats.ts';
 
@@ -36,6 +47,61 @@ export function BriefEditorScreen() {
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+
+  // Start V1/V2 (ready briefs) + the spawned projects (in_production/done).
+  const [avatars, setAvatars] = useState<AdAvatar[]>([]);
+  const [avatarV1Id, setAvatarV1Id] = useState('');
+  const [avatarV2Id, setAvatarV2Id] = useState('');
+  const [versions, setVersions] = useState<AdVersionProject[]>([]);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  useEffect(() => {
+    if (!brief) return;
+    let cancelled = false;
+    if (brief.status === 'ready') {
+      listAvatars()
+        .then((rows) => {
+          if (!cancelled) setAvatars(rows.filter((a) => a.status === 'approved'));
+        })
+        .catch(() => {});
+    }
+    if (brief.status === 'in_production' || brief.status === 'done') {
+      getBriefProjects(brief.id)
+        .then((rows) => {
+          if (!cancelled) setVersions(rows);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [brief]);
+
+  const startValidation =
+    !avatarV1Id || !avatarV2Id
+      ? 'Pick two approved avatars.'
+      : avatarV1Id === avatarV2Id
+        ? 'V1 and V2 must use two different avatars.'
+        : null;
+
+  async function handleStart() {
+    if (!brief || startValidation) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      const res = await startBrief(brief.id, avatarV1Id, avatarV2Id);
+      setVersions([
+        { projectId: res.projectV1Id, versionLabel: 'V1', status: 'animating' },
+        { projectId: res.projectV2Id, versionLabel: 'V2', status: 'animating' },
+      ]);
+      setBrief({ ...brief, status: res.status });
+    } catch (err) {
+      setStartError(err instanceof ApiError ? err.message : 'Start failed');
+    } finally {
+      setStarting(false);
+    }
+  }
 
   useEffect(() => {
     if (!id) return;
@@ -387,6 +453,81 @@ export function BriefEditorScreen() {
         </Button>
         {savedAt ? <span className="card-subtitle">Saved at {savedAt}</span> : null}
       </div>
+
+      {brief.status === 'ready' ? (
+        <div className="card" style={{ gap: '0.75rem', marginTop: '1rem' }}>
+          <h2 className="card-title" style={{ fontSize: '1rem' }}>
+            Start production (V1 + V2)
+          </h2>
+          <div className="btn-row">
+            <select
+              className="input"
+              value={avatarV1Id}
+              data-testid="start-avatar-v1"
+              onChange={(e) => setAvatarV1Id(e.target.value)}
+              style={{ flex: 1 }}
+            >
+              <option value="">V1 avatar…</option>
+              {avatars.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <select
+              className="input"
+              value={avatarV2Id}
+              data-testid="start-avatar-v2"
+              onChange={(e) => setAvatarV2Id(e.target.value)}
+              style={{ flex: 1 }}
+            >
+              <option value="">V2 avatar…</option>
+              {avatars.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              variant="primary"
+              loading={starting}
+              disabled={!!startValidation}
+              onClick={handleStart}
+              data-testid="start-button"
+            >
+              Start V1/V2
+            </Button>
+          </div>
+          {startValidation ? <span className="card-subtitle">{startValidation}</span> : null}
+          {startError ? <div className="banner banner-error">{startError}</div> : null}
+        </div>
+      ) : null}
+
+      {versions.length > 0 ? (
+        <div
+          className="card"
+          style={{ gap: '0.5rem', marginTop: '1rem' }}
+          data-testid="version-projects"
+        >
+          <h2 className="card-title" style={{ fontSize: '1rem' }}>
+            Version projects
+          </h2>
+          {versions.map((v) => (
+            <div key={v.projectId} className="btn-row" style={{ justifyContent: 'space-between' }}>
+              <span>
+                <strong>{v.versionLabel}</strong> <span className="badge">{v.status}</span>
+              </span>
+              <Button
+                variant="ghost"
+                onClick={() => navigate(`/p/${v.projectId}`)}
+                data-testid={`open-project-${v.versionLabel}`}
+              >
+                Open editor →
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
