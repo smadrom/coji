@@ -26,10 +26,31 @@ export const AD_END_CARD_SECONDS = 4;
  * Timeline fallback for a clip whose duration the provider never returned.
  * The factbase's typical beat length; tech QC verifies the real output
  * duration, so an off estimate here is caught, not shipped silently.
+ *
+ * Only reachable via the PURE builder: loadAdOverlayForProject refuses an
+ * un-trimmed null-duration clip (AdOverlayError) so an export never ships an
+ * overlay timeline estimated from this fallback (that misaligned the windows
+ * → QC duration/timeline_sum failure → refund loop).
  */
 export const AD_FALLBACK_CLIP_SECONDS = 6.5;
 
+/**
+ * A clip in the composition has no provider duration and no trim to derive a
+ * window from — the overlay timeline would be guesswork. Reject the export
+ * (409 via the routes' domain-error mapping) with an actionable message
+ * instead of rendering → QC-failing → refunding in a loop.
+ */
+export class AdOverlayError extends Error {
+  readonly status = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = 'AdOverlayError';
+  }
+}
+
 export interface AdOverlayClipInput {
+  /** Clip id — only used to make the AdOverlayError message actionable. */
+  id?: string;
   script: string;
   durationSeconds: number | null;
   /** Editor trims, frames @30fps (null until trimmed). */
@@ -135,7 +156,8 @@ export function buildAdOverlay(args: {
  * every asset key resolved through `sign`. `requestTrims` (the editor's
  * unsaved positional trims) override persisted trims, mirroring
  * buildComposition's resolveTrim. Returns null when the brief is gone
- * (projects.ad_brief_id is ON DELETE SET NULL).
+ * (projects.ad_brief_id is ON DELETE SET NULL). Throws AdOverlayError (409)
+ * when a clip has no provider duration AND no trim to derive its window from.
  */
 export async function loadAdOverlayForProject(
   db: AnyDb,
@@ -168,6 +190,23 @@ export async function loadAdOverlayForProject(
         : {};
     return { ...c, ...override };
   });
+
+  // Fail fast (not probe): a null provider duration with NO trim to fall back
+  // on would make effectiveClipSeconds guess AD_FALLBACK_CLIP_SECONDS → the
+  // overlay windows misalign with the real render → tech QC fails the export
+  // → refund → re-export fails identically. A trimmed clip is fine: its window
+  // comes from the trim, never from the provider duration.
+  for (const clip of clips) {
+    const trimmed =
+      clip.trimStartFrame != null &&
+      clip.trimEndFrame != null &&
+      clip.trimEndFrame > clip.trimStartFrame;
+    if (clip.durationSeconds == null && !trimmed) {
+      throw new AdOverlayError(
+        `clip ${clip.id ?? '(unknown)'} has no duration from the provider yet — wait for the animation to settle fully or trim it in the editor`,
+      );
+    }
+  }
 
   return buildAdOverlay({
     brief: {

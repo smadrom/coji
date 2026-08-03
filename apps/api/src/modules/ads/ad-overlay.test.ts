@@ -3,12 +3,15 @@
  */
 import { describe, expect, test } from 'bun:test';
 import type { AdBeat } from '@coji/shared/compliance';
+import { rejectionOf } from '../../db/testing.ts';
 import {
   AD_END_CARD_SECONDS,
+  AdOverlayError,
   type AdOverlayTemplateInput,
   buildAdOverlay,
   effectiveClipSeconds,
   formatAmountCents,
+  loadAdOverlayForProject,
 } from './ad-overlay.ts';
 
 const TEMPLATES: AdOverlayTemplateInput[] = [
@@ -167,5 +170,100 @@ describe('buildAdOverlay', () => {
     const o = buildAdOverlay({ brief: brief(), clips: trimmed, templates: TEMPLATES });
     expect(o.subtitles[0]).toMatchObject({ from: 0, to: 4 });
     expect(o.subtitles[1]).toMatchObject({ from: 4, to: 10 });
+  });
+});
+
+describe('loadAdOverlayForProject null-duration fail-fast', () => {
+  // Minimal fake db: one brief whose beats use NO ui templates, so the loader
+  // never issues a second select (ui_templates) — select() is only hit once.
+  const BRIEF_ROW = {
+    balanceCents: 4200,
+    lengthSeconds: 59,
+    endCardSlogan: 'Play. Win. Cash out.',
+    disclaimerText: 'Earnings are not guaranteed. Results may vary.',
+    beats: [
+      {
+        idx: 1,
+        timeFrom: 0,
+        timeTo: 7,
+        voLine: 'Line one.',
+        avatarAction: 'talks',
+        uiTemplate: 'none',
+      },
+    ],
+    endCardIconRef: null,
+    musicRef: null,
+  };
+  const fakeDb = {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          limit: () => Promise.resolve([BRIEF_ROW]),
+        }),
+      }),
+    }),
+  };
+
+  test('null provider duration and no trim → AdOverlayError (409), actionable message', async () => {
+    // rejectionOf, not expect().rejects (bun:test .rejects event-loop hazard).
+    const err = await rejectionOf(
+      loadAdOverlayForProject(fakeDb, {
+        briefId: 'brief-1',
+        clips: [
+          {
+            id: 'clip-ok',
+            script: 'Line one.',
+            durationSeconds: 6,
+            trimStartFrame: null,
+            trimEndFrame: null,
+          },
+          {
+            id: 'clip-nodur',
+            script: 'Line two.',
+            durationSeconds: null,
+            trimStartFrame: null,
+            trimEndFrame: null,
+          },
+        ],
+        sign: (key) => key,
+      }),
+    );
+    expect(err).toBeInstanceOf(AdOverlayError);
+    expect((err as AdOverlayError).status).toBe(409);
+    expect((err as Error).message).toContain('clip-nodur');
+    expect((err as Error).message).toContain('no duration from the provider');
+  });
+
+  test('a trim (persisted or requested) covers the missing duration → no throw', async () => {
+    const persisted = await loadAdOverlayForProject(fakeDb, {
+      briefId: 'brief-1',
+      clips: [
+        {
+          id: 'clip-trimmed',
+          script: 'Line one.',
+          durationSeconds: null,
+          trimStartFrame: 30,
+          trimEndFrame: 150,
+        },
+      ],
+      sign: (key) => key,
+    });
+    expect(persisted!.subtitles[0]).toMatchObject({ from: 0, to: 4 });
+
+    const requested = await loadAdOverlayForProject(fakeDb, {
+      briefId: 'brief-1',
+      clips: [
+        {
+          id: 'clip-trimmed',
+          script: 'Line one.',
+          durationSeconds: null,
+          trimStartFrame: null,
+          trimEndFrame: null,
+        },
+      ],
+      requestTrims: [{ startFrom: 30, endAt: 150 }],
+      sign: (key) => key,
+    });
+    expect(requested!.subtitles[0]).toMatchObject({ from: 0, to: 4 });
   });
 });

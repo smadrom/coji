@@ -79,6 +79,12 @@ export interface EnqueueExportResult {
  *     are excluded; unknown/non-completed ids are skipped. Each entry's
  *     {startFrom,endAt} overrides; absent → persisted trim; null persisted → full.
  *   - Otherwise the render is every completed clip in frame (idx) order.
+ *   - IDENTITY selection: the editor ALWAYS sends an explicit selection, so a
+ *     selection that lists exactly the completed clips in the default order
+ *     (same ids, same sequence, none omitted) is treated as a default-order
+ *     export — the ad overlay IS built, with each entry's trims mapped into the
+ *     overlay timeline BY CLIP ID. Only a genuine reorder/delete (subset,
+ *     different order, or different id set) drops the overlay.
  *
  * Per-clip trims (no explicit selection): an explicit request `trims[]` (the
  * editor's current, unsaved state) takes precedence and is applied by position.
@@ -161,6 +167,11 @@ async function buildComposition(
   });
 
   let clipInputs: { videoUrl: string; startFrom?: number; endAt?: number }[];
+  // IDENTITY selection (exactly the completed clips, in default order): the
+  // ad overlay is still built, with the selection's per-entry trims fed into
+  // the overlay timeline mapped BY CLIP ID. A genuine reorder/delete drops it.
+  let selectionIsIdentity = false;
+  let identityTrims: ({ startFrom: number; endAt: number } | undefined)[] | undefined;
   if (selection != null && selection.length > 0) {
     // Explicit ordered selection (E1): render exactly the listed completed clips
     // in the given order. Resolve each by id; drop unknown/non-completed ids.
@@ -174,6 +185,17 @@ async function buildComposition(
     clipInputs = await Promise.all(
       picked.map(({ sel, row }) => toInput(row, resolveTrim(row, sel))),
     );
+    selectionIsIdentity =
+      selection.length === ready.length && selection.every((sel, i) => sel.clipId === ready[i]!.id);
+    if (selectionIsIdentity) {
+      const trimByClipId = new Map<string, { startFrom: number; endAt: number }>();
+      for (const sel of selection) {
+        if (sel.startFrom != null && sel.endAt != null) {
+          trimByClipId.set(sel.clipId, { startFrom: sel.startFrom, endAt: sel.endAt });
+        }
+      }
+      identityTrims = ready.map((row) => trimByClipId.get(row.id));
+    }
   } else {
     // No explicit selection: every completed clip in idx order. The request's
     // positional trims[] override per position; otherwise persisted/none.
@@ -184,20 +206,22 @@ async function buildComposition(
   }
 
   // GCO ad-mode: attach the overlay built from the brief + the REAL clip
-  // timeline (provider durations + trims). Explicit clip selections (E1
-  // reorder/delete) skip the overlay — the beat↔clip positional mapping is
-  // undefined for them (documented limitation; ad exports use default order).
+  // timeline (provider durations + trims). Built for a default-order export —
+  // which includes an IDENTITY selection, since the editor always sends one.
+  // Only a genuine E1 reorder/delete skips it: the beat↔clip positional
+  // mapping is undefined there.
   let adOverlay: RenderAdOverlay | undefined;
-  if (project.adBriefId && selection == null) {
+  if (project.adBriefId && (selection == null || selectionIsIdentity)) {
     const loaded = await loadAdOverlayForProject(db, {
       briefId: project.adBriefId,
       clips: ready.map((r) => ({
+        id: r.id,
         script: r.script,
         durationSeconds: r.durationSeconds,
         trimStartFrame: r.trimStartFrame,
         trimEndFrame: r.trimEndFrame,
       })),
-      requestTrims: trims,
+      requestTrims: selection == null ? trims : identityTrims,
       sign: (key) => clipBrowserUrl(key),
     });
     if (loaded) adOverlay = loaded;
@@ -574,6 +598,7 @@ export function createDbRenderStage(db: AnyDb = defaultDb): RenderStagePort {
       if (!project?.adBriefId) return null;
       const rows = await db
         .select({
+          id: clips.id,
           script: clips.script,
           durationSeconds: clips.durationSeconds,
           trimStartFrame: clips.trimStartFrame,

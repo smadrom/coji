@@ -193,6 +193,69 @@ describe.skipIf(!RUN)('ad render stage (DB-backed)', () => {
     expect(composition.adOverlay).toBeUndefined();
   });
 
+  test('identity selection (editor default order) → adOverlay present; per-entry trims map by clipId', async () => {
+    const { projectId } = await seedProject(true);
+    const clipRows = await db.select().from(clips).orderBy(clips.orderIdx);
+    const [first, second] = clipRows;
+    // The web editor ALWAYS sends an explicit selection; a default-order one
+    // (same ids, same sequence, none omitted) must still build the overlay.
+    const res = await enqueueExport(db, {
+      caller,
+      projectId,
+      clips: [{ clipId: first!.id, startFrom: 30, endAt: 150 }, { clipId: second!.id }],
+    });
+    expect(res.status).toBe('enqueued');
+
+    const [job] = await db
+      .select()
+      .from(providerJobs)
+      .where(eq(providerJobs.kind, 'render'))
+      .orderBy(desc(providerJobs.createdAt))
+      .limit(1);
+    const composition = (job!.payload as { composition: Record<string, unknown> }).composition;
+    // Default clip order preserved; the trim lands on the first clip's input.
+    const compClips = composition.clips as {
+      videoUrl: string;
+      startFrom?: number;
+      endAt?: number;
+    }[];
+    expect(compClips).toEqual([
+      { videoUrl: 'https://cdn.example/a.mp4', startFrom: 30, endAt: 150 },
+      { videoUrl: 'https://cdn.example/b.mp4' },
+    ]);
+
+    const overlay = composition.adOverlay as {
+      subtitles: { from: number; to: number; text: string }[];
+      uiOverlays: { from: number; to: number }[];
+    };
+    expect(overlay).toBeDefined();
+    // (150-30)/30 = 4s trimmed first window; the second clip keeps its real 6s.
+    expect(overlay.subtitles).toEqual([
+      { from: 0, to: 4, text: 'Line one.' },
+      { from: 4, to: 10, text: 'Line two.' },
+    ]);
+    expect(overlay.uiOverlays[0]).toMatchObject({ from: 4, to: 10 });
+  });
+
+  test('reordered selection → no adOverlay (plain concat preserved)', async () => {
+    const { projectId } = await seedProject(true);
+    const clipRows = await db.select().from(clips).orderBy(clips.orderIdx);
+    const [first, second] = clipRows;
+    await enqueueExport(db, {
+      caller,
+      projectId,
+      clips: [{ clipId: second!.id }, { clipId: first!.id }],
+    });
+    const [job] = await db.select().from(providerJobs).where(eq(providerJobs.kind, 'render'));
+    const composition = (job!.payload as { composition: Record<string, unknown> }).composition;
+    const compClips = composition.clips as { videoUrl: string }[];
+    expect(compClips.map((c) => c.videoUrl)).toEqual([
+      'https://cdn.example/b.mp4',
+      'https://cdn.example/a.mp4',
+    ]);
+    expect(composition.adOverlay).toBeUndefined();
+  });
+
   test('getProjectRender surfaces the failed render job’s failureMessage', async () => {
     const { projectId } = await seedProject(false);
     await db.insert(renders).values({ projectId, status: 'failed' });

@@ -35,6 +35,7 @@ import {
   endCardFrames,
 } from './editor-composition.tsx';
 import { detectSpeechBoundsFromSamples } from './lib/autoTrim.ts';
+import { type QcFailureItem, parseQcFailures } from './lib/parseQcReport.ts';
 
 interface Props {
   project: ProjectDetailWithFrames;
@@ -175,6 +176,9 @@ export function EditorScreen({ project, onExported, onBack }: Props) {
     'idle' | 'exporting' | 'polling' | 'done' | 'error'
   >('idle');
   const [exportError, setExportError] = useState<string | null>(null);
+  // Ad renders: the latest render job's failureMessage parsed as tech-QC rows
+  // (null for a plain provider error → the banner shows the generic text).
+  const [exportQcFailures, setExportQcFailures] = useState<QcFailureItem[] | null>(null);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   // Export credit cost shown before the user commits — null until fetched (and
   // stays null if the estimate endpoint isn't deployed yet → button hides it).
@@ -728,6 +732,7 @@ export function EditorScreen({ project, onExported, onBack }: Props) {
       }
       if (p.status === 'failed' || p.render?.status === 'failed') {
         setExportState('error');
+        setExportQcFailures(parseQcFailures(p.render?.failureMessage));
         setExportError('Export render failed. Please try again.');
         return;
       }
@@ -741,6 +746,7 @@ export function EditorScreen({ project, onExported, onBack }: Props) {
     if (exportState === 'exporting' || exportState === 'polling') return;
     setExportState('exporting');
     setExportError(null);
+    setExportQcFailures(null);
     exportPollCount.current = 0;
     try {
       // Send an explicit ORDERED clip selection so reorder/delete + trims all
@@ -1243,8 +1249,28 @@ export function EditorScreen({ project, onExported, onBack }: Props) {
             </div>
 
             {exportState === 'error' && exportError && (
-              <div className="banner banner-error" style={{ fontSize: '0.85rem' }}>
-                {exportError}
+              <div
+                className="banner banner-error"
+                style={{ fontSize: '0.85rem', textAlign: exportQcFailures ? 'left' : undefined }}
+              >
+                {exportQcFailures ? (
+                  // Ad render failed tech QC: structured report beats the
+                  // generic text (mirrors the done screen's QC block).
+                  <>
+                    <strong>
+                      Export failed tech QC — the render did not pass the automated checks.
+                    </strong>
+                    <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.2rem' }}>
+                      {exportQcFailures.map((f, i) => (
+                        <li key={`${f.rule}-${i}`}>
+                          <code>{f.rule}</code>: expected {f.expected}, got {f.actual}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  exportError
+                )}
               </div>
             )}
           </>

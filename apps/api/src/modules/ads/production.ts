@@ -113,7 +113,9 @@ export function createDbAdProduction(db: AnyDb = defaultDb): AdProductionPort {
       const rows = await db
         .select({ id: projects.id, versionLabel: projects.versionLabel, status: projects.status })
         .from(projects)
-        .where(eq(projects.adBriefId, briefId));
+        .where(eq(projects.adBriefId, briefId))
+        // Stable display order on the brief page: V1 before V2.
+        .orderBy(projects.versionLabel);
       return rows.map((r: { id: string; versionLabel: string | null; status: string }) => ({
         projectId: r.id,
         versionLabel: r.versionLabel ?? '',

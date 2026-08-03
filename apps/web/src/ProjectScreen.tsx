@@ -262,8 +262,8 @@ export function ProjectScreen({ refreshBalance }: { refreshBalance: () => void }
                     >
                       <strong>Tech QC report</strong>
                       <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.2rem' }}>
-                        {qcFailures.map((f) => (
-                          <li key={f.rule}>
+                        {qcFailures.map((f, i) => (
+                          <li key={`${f.rule}-${i}`}>
                             <code>{f.rule}</code>: expected {f.expected}, got {f.actual}
                           </li>
                         ))}
