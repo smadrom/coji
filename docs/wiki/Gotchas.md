@@ -87,6 +87,53 @@ The clip-composer picks ONE shot per beat: `active = beat.sourceFrameId === fram
 The clip-composer screen + `composing` state shipped, but the preview gate's **Continue** button still called `continueProject` (`awaiting_decision → animating` directly), so a new project bypassed the composer entirely — the user never saw where to put a line per clip.
 **Fix:** `PreviewScreen.handleContinue` → `continueToComposing` (`awaiting_decision → composing` → `ComposerScreen`); the paid Animate runs from the composer. Lesson: shipping a new pipeline STEP isn't done until the prior screen's primary CTA actually routes INTO it.
 
+## 20. Four requested shot labels did not mean four different images
+The runner correctly built four storyboard prompts, but neither real provider enforced the contract. Native Gemini ignored `shotPrompts`/`shotLabels` and repeated the base prompt while feeding delivered frame 0 back as a full-composition reference. OpenRouter made one cheap 2×2 contact sheet and cropped it; if decoding failed, it copied the same bytes into all four slots. The UI then displayed the requested labels (`Wide`, `Close-up`, etc.) without inspecting the pixels. Tests asserted call shape, frame count and captions — never visual difference. Result: four near-identical talking-head crops could be called four camera shots.
+
+**Fix:** both real providers now share `shot-generation.ts`: for a four-frame set, generate one hidden neutral identity anchor and four independent 9:16 target calls; pass exactly one `shotPrompt` to each; describe the anchor as identity-only and forbid copying crop/camera/pose/composition; compare every target against accepted frames using exact bytes plus pHash confirmed by normalized grayscale pixel difference; retry only the rejected target once; then fail the whole set rather than lie. `StoryboardSchema` is exactly four frames. Simple/manual mode defaults to `extreme-close → wide → side-profile → low-angle`. Pasted-storyboard mode preserves its four source-backed actions; when its rows omit camera directions, a separate `wide → medium → three-quarter → close-up` editorial grid supplies visibly different plans. Cost is intentionally higher: normally 5 image calls per set instead of OpenRouter's former 1. See [[Providers]].
+
+**Acceptance definition:** a different expression, hand position or millimetre zoom on the same axis is a *variant*, not a shot. At thumbnail size each source must read as a different role through at least one strong change: a full framing class, physical camera axis/height/lens, or semantic subject (presenter vs phone/detail insert). Automated QC currently proves non-duplication, not full semantic framing classification; live provider acceptance remains required before deployment.
+
+## 21. Pasted storyboard visuals were saved but ignored by image generation
+The storyboard parser returned a character/setting anchor plus parsed scenes, but the web still posted its local `DEFAULT_STORYBOARD`. `storyboardScenes` were stored for later animation and never entered the image job. The runner therefore replaced literal rows such as `00–03 extreme close-up`, `03–12 phone reveal`, `12–25 playing`, and `45–55 nod` with generic `wide / side-profile / low-angle` presets. The generic American style preamble could also contradict the source (`woman in a home` vs `man in a car`).
+
+**Fix:** parser output now includes exactly four face-ready source frames. Each frame carries verbatim `sourceTime`, `sourceVisual`, and optional `sourceNotes`; all three must bind to one row in the primary Time/VO/Visual table, rows must be unique and chronological, and UI-only rows are rejected. The server reconstructs the anchor and all scenes from the source instead of trusting LLM prose, mechanically constructs `exactPrompt`/label, rejects invented non-source framing presets, and strips extra camera fields. `PromptScreen` posts the parsed storyboard in the same submit. `planShots` and the runner skip the action LLM and style preamble; source-explicit camera stays untouched, otherwise the deterministic four-plan coverage grid is appended without changing the action. Gameplay, PayPal/balance UI, transitions and end cards remain overlays/cutaways. Tests include the Kitchen Table W19 regression in `openrouter-storyboard-parser.test.ts`, plus `shot-planner.test.ts` and `runner-image-prompt.test.ts`.
+
+## 22. Same ElevenLabs `voice_id` still sounded like two different people
+
+H01V01 requires one full narration WAV, continuous voice identity, natural 145–155 wpm delivery, and no time-stretch. The first test violated that contract even though both files used the same ElevenLabs `voice_id`: the hook and body were separate TTS requests with different emotion tags, seeds, `stability`, `style`, and `speed`; the hook was then accelerated to fit 1.95 seconds while the body was slowed to fill the remaining timeline. The final MP4 also switched from Kling-returned hook audio to a separately encoded narration file at the hard cut. These differences made the speaker identity and delivery audibly jump.
+
+**Fix:** synthesize the complete locked transcript as one performance with the explicitly selected voice, exact model, frozen selected-voice defaults, and only source-backed control tags. Preserve the entire performance unchanged, including every pause. When the source/user permits timing tolerance, let subtitle and phrase timing follow the provider alignment while the locked total duration and hard cuts still fit; never auto-cut/reposition pauses or time-stretch words. Derive the 0–3 second avatar input from that master, then mute provider clip audio and mux the same full WAV as the sole speech track across the final composition. Do not add styled placeholder copy that is absent from the source contract.
+
+## 23. TTS control syntax was treated as model-agnostic
+
+The H01 retry initially sent almost plain text to ElevenLabs v3 and then tried to
+repair pacing after generation. A later draft moved in the opposite wrong
+direction: it prepared automatic internal-pause cutting. Both approaches ignored
+the selected model's prompting contract. The test even rejected `[excited]` and
+`[curious]`, despite those being documented v3 controls and matching the H01
+source direction.
+
+**Fix:** compile control text against the exact model id. `eleven_v3` uses
+source-backed audio tags, punctuation and text structure; current official API
+docs explicitly say it does not support SSML `<break>`. Multilingual v2 and
+Flash v2/v2.5 support exact `<break>` but do not inherit v3's emotional-audio-tag
+contract. Keep control markup separate from the locked spoken transcript and
+verify that removing markup reproduces the transcript before any paid request.
+Freeze the selected voice's settings and store model, voice, settings, control
+script, raw alignment, and request id in the manifest. See [[Providers#H01 model
+contract — ElevenLabs v3 + fal Kling Avatar (verified 2026-08-26)]].
+
+Kling AI Avatar v2 Standard is also narrower than the generic animation seam:
+its fal schema accepts only `image_url`, `audio_url`, and optional `prompt`.
+`resolution` and `aspect_ratio` are HeyGen fields and are ignored by Kling;
+duration and cost follow the input audio. A motion prompt is guidance, not a
+frame-accurate timeline.
+
+## 24. Contact-sheet pairs: the model ignores layout demands, and a bg-colored divider broke crop detection
+
+Generating a 9:8 two-panel START/END sheet from `google/gemini-3-pro-image` hit four separate traps: (a) the images endpoint has **no 9:8 `aspect_ratio` enum** (only `1:1…21:9`) — send `1:1` and let the prompt drive layout, verified via the `/endpoints` capability API *before* the paid call; (b) without an explicit "no text, full-bleed" purity block the model adds matte borders and renders "START"/"END" labels; (c) panels on a 1:1 canvas come back 1:2, so resizing straight to 720×1280 **anamorphically distorts ~12%** — center cover-crop to exact aspect first; (d) a pure-black divider against black letterbox bars made the content-run detector split the sheet in half (`margins too large w 50%`) — bridge background-colored gaps ≤ ~1% of the dimension. Identity (eye color) drift between panels needed an explicit iris-lock sentence in the prompt, and the END gesture had to be chosen against the downstream motion script, not "plausible UGC". **Fix:** full methodology in `docs/session-notes/2026-08-27-contact-sheet-pair-playbook.md`; module `apps/api/src/scripts/contact-sheet-crop.ts` + `generate-contact-sheet-pair-gemini3.ts` (dry-run + `CONTACT_SHEET_FROM_RAW` free recrop). The visual gate is human — AI inspection twice accepted frames the user rejected.
+
 ## Also re-confirmed (not bugs, just facts)
 - **Export = trim + concat the already-rendered clips via ffmpeg** — NOT a Remotion/Chromium re-render. `RENDER_PROVIDER=ffmpeg` (ffmpeg in the api image); orders of magnitude lighter. Remotion `<Player>` is still the browser PREVIEW. ([[Providers]])
 - **HeyGen avatar_iv needs a real face** in the source image → a face-less shot (the default storyboard's `over-the-shoulder` = back of head) returns `400 "no face detected"` and that clip is lost every time. Rejected requests cost 0 quota.
