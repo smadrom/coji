@@ -3,7 +3,8 @@
  *
  * Detects the outer matte (uniform margins, tolerant of sparse specks such
  * as rendered text), finds an optional uniform divider band near the canvas
- * center, and cuts two portrait panels resized to 720x1280 by default.
+ * center, and cuts two portrait panels, cover-cropping each to the target
+ * aspect before resizing to 720x1280 by default (never anamorphic stretch).
  * Pure bitmap analysis — no paid calls, fully unit-testable.
  */
 import type { Jimp } from 'jimp';
@@ -45,6 +46,7 @@ const DIVIDER_MAX_WIDTH_FRACTION = 0.05;
 const UNIFORM_COLUMN_MAD = 8;
 const MIN_PANEL_ASPECT = 1.3; // h/w; 9:16 = 1.78, tolerance for crop jitter
 const MAX_MARGIN_FRACTION = 0.25;
+const COVER_CROP_ASPECT_TOLERANCE = 0.005; // skip the crop within 0.5% of target
 
 type Rgb = [number, number, number];
 
@@ -206,6 +208,29 @@ export function detectPanelBoxes(bitmap: Bitmap): PanelBoxes {
   return { outer, left, right, divider };
 }
 
+/**
+ * Center cover-crop: shrink the longer dimension so the box matches the
+ * target aspect exactly, removing the excess equally on both sides. Returns
+ * the box unchanged when it is already within 0.5% of the target aspect.
+ * Example: a 1024x2048 panel targeting 720x1280 crops to 1024x1820 (114px
+ * off top and bottom) before the resize.
+ */
+function coverCropBox(box: CropBox, targetWidth: number, targetHeight: number): CropBox {
+  const targetAspect = targetWidth / targetHeight;
+  const aspect = box.w / box.h;
+  if (Math.abs(aspect - targetAspect) / targetAspect <= COVER_CROP_ASPECT_TOLERANCE) {
+    return box;
+  }
+  if (aspect > targetAspect) {
+    // Too wide: crop the left and right excess equally.
+    const w = Math.max(1, Math.round(box.h * targetAspect));
+    return { x: box.x + Math.round((box.w - w) / 2), y: box.y, w, h: box.h };
+  }
+  // Too tall: crop the top and bottom excess equally.
+  const h = Math.max(1, Math.round(box.w / targetAspect));
+  return { x: box.x, y: box.y + Math.round((box.h - h) / 2), w: box.w, h };
+}
+
 export async function extractPanels(
   image: InstanceType<typeof Jimp>,
   boxes: PanelBoxes,
@@ -213,7 +238,10 @@ export async function extractPanels(
   targetHeight = 1280,
 ): Promise<ExtractedPanels> {
   const cut = async (box: CropBox): Promise<Uint8Array> => {
-    const panel = image.clone().crop({ x: box.x, y: box.y, w: box.w, h: box.h });
+    // Cover-crop to the target aspect first: resizing a 1:2 panel straight
+    // to 9:16 would stretch it horizontally (~12% on a 2048x2048 sheet).
+    const cropBox = coverCropBox(box, targetWidth, targetHeight);
+    const panel = image.clone().crop({ x: cropBox.x, y: cropBox.y, w: cropBox.w, h: cropBox.h });
     panel.resize({ w: targetWidth, h: targetHeight });
     return new Uint8Array(await panel.getBuffer('image/png'));
   };

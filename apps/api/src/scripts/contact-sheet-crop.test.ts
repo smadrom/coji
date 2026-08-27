@@ -83,6 +83,16 @@ describe('detectPanelBoxes', () => {
     fillNoise(image, { x: 128, y: 128, w: 128, h: 384 }, 6);
     expect(() => detectPanelBoxes(image.bitmap)).toThrow(/margins too large/);
   });
+
+  test('throws on a landscape near-full-bleed canvas: halves are not portrait', () => {
+    // The margins check passes (full bleed), so the per-panel portrait guard
+    // must be the one that trips. On a square canvas this guard is
+    // unreachable — the margins check fires first — hence landscape.
+    const image = new Jimp({ width: 1024, height: 512, color: BG });
+    fillNoise(image, { x: 0, y: 0, w: 512, h: 512 }, 7);
+    fillNoise(image, { x: 512, y: 0, w: 512, h: 512 }, 8);
+    expect(() => detectPanelBoxes(image.bitmap)).toThrow(/not portrait/);
+  });
 });
 
 describe('extractPanels', () => {
@@ -102,5 +112,38 @@ describe('extractPanels', () => {
     expect(end.bitmap.height).toBe(1280);
     expect(panels.start.sourceBox).toEqual(boxes.left);
     expect(panels.end.sourceBox).toEqual(boxes.right);
+  });
+
+  test('left half lands in START (no swap) after a center cover-crop', async () => {
+    // Target aspect 256x455 = 9:16 on a 256x512 panel: cover-crop removes
+    // 28/29px top/bottom (crop y offset 29) and the resize is then identity,
+    // so output pixels must equal source pixels at (x, y - 29) exactly.
+    const image = new Jimp({ width: 512, height: 512, color: BG });
+    fillNoise(image, { x: 0, y: 0, w: 256, h: 512 }, 11);
+    fillNoise(image, { x: 256, y: 0, w: 256, h: 512 }, 22);
+    const boxes = detectPanelBoxes(image.bitmap);
+
+    const panels = await extractPanels(image, boxes, 256, 455);
+
+    const start = await Jimp.read(Buffer.from(panels.start.bytes));
+    const end = await Jimp.read(Buffer.from(panels.end.bytes));
+    expect(start.bitmap.width).toBe(256);
+    expect(start.bitmap.height).toBe(455);
+
+    const pixelAt = (bitmap: { width: number; data: Uint8Array }, x: number, y: number) => {
+      const i = (y * bitmap.width + x) * 4;
+      return [bitmap.data[i]!, bitmap.data[i + 1]!, bitmap.data[i + 2]!];
+    };
+    // Sample inside the cropped band (source y in [29, 484)).
+    for (const [sx, sy] of [
+      [10, 100],
+      [200, 300],
+      [128, 480],
+    ] as const) {
+      const source = pixelAt(image.bitmap, sx, sy);
+      expect(pixelAt(start.bitmap, sx, sy - 29)).toEqual(source);
+      // Different noise seed on the right half: END must not contain it.
+      expect(pixelAt(end.bitmap, sx, sy - 29)).not.toEqual(source);
+    }
   });
 });

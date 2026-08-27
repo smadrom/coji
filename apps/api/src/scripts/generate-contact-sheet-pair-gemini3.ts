@@ -44,7 +44,7 @@ A 30-year-old American woman casually films herself at home. Generate a new beli
 
 LEFT / START: strong spontaneous surprise, wide eyes, open mouth, one hand instinctively on her chest, looking slightly away from camera.
 
-RIGHT / END: exact same woman, clothes and room a few seconds later, now happily looking toward the phone and making a peace/V sign.
+RIGHT / END: exact same woman with identical face, hairstyle and eye color (same iris shade in both frames), same clothes and same room a few seconds later, now happily looking toward the phone and making a peace/V sign.
 
 The smartphone naturally moves between frames: slightly different position, tilt, framing and background parallax. The environment and objects remain consistent. It must feel like two frames extracted from one continuous handheld recording.
 
@@ -58,7 +58,8 @@ CRITICAL OUTPUT PURITY (for frame extraction):
 - The two photographs fill the entire canvas edge-to-edge: no outer margins, borders, frames, matte, background canvas, or colored edges anywhere.
 - Absolutely no text, letters, words, captions, labels, watermarks, or UI elements anywhere in the image.
 - The two panels touch each other directly at the vertical center; at most a thin 2px neutral divider line, no gap.
-- Each panel is a complete uncropped 9:16 frame: photo content reaches the exact top and bottom edges of the canvas.`;
+- Each panel is a complete uncropped 9:16 frame: photo content reaches the exact top and bottom edges of the canvas.
+- Identity lock: the woman's eye color, iris shade, face shape and hairstyle must be pixel-consistent between the two panels.`;
 
 interface ImageResponse {
   id?: unknown;
@@ -142,7 +143,6 @@ async function main(): Promise<void> {
   const runId = `contact-sheet-pair-gemini3-${dryRun ? 'preflight' : 'run'}-${timestamp()}`;
   if (!/^[A-Za-z0-9._-]+$/.test(runId)) throw new Error(`Unsafe run id: ${runId}`);
   const outDir = resolve(ROOT, 'output', runId);
-  await mkdir(outDir, { recursive: false });
 
   const baseManifest = {
     schemaVersion: 1,
@@ -172,14 +172,19 @@ async function main(): Promise<void> {
   const manifestPath = join(outDir, 'manifest.json');
 
   if (dryRun) {
+    await mkdir(outDir, { recursive: false });
     await writeFile(manifestPath, `${JSON.stringify(baseManifest, null, 2)}\n`);
     console.log(JSON.stringify({ dryRun, paidImageCalls: 0, manifestPath }, null, 2));
     return;
   }
 
+  // Live path only: require credentials before creating the output directory,
+  // so a keyless run fails fast and leaves no empty directory behind.
   const apiKey = required('OPENROUTER_API_KEY');
   const referer = process.env.OPENROUTER_SITE_URL?.trim() || 'http://localhost:5173';
   const title = process.env.OPENROUTER_APP_NAME?.trim() || 'coji';
+
+  await mkdir(outDir, { recursive: false });
 
   const response = await fetch(IMAGE_ENDPOINT, {
     method: 'POST',

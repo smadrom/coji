@@ -37,7 +37,9 @@ fragile).
 
 ### 1. Prompt v2
 
-The original user prompt stays untouched; a purity block is appended:
+The scene prompt's RIGHT / END line pins identity explicitly ("identical face,
+hairstyle and eye color (same iris shade in both frames)"); otherwise the
+original user prompt stays untouched. A purity block is appended:
 
 ```
 CRITICAL OUTPUT PURITY (for frame extraction):
@@ -49,6 +51,8 @@ CRITICAL OUTPUT PURITY (for frame extraction):
   thin 2px neutral divider line, no gap.
 - Each panel is a complete uncropped 9:16 frame: photo content reaches the
   exact top and bottom edges of the canvas.
+- Identity lock: the woman's eye color, iris shade, face shape and hairstyle
+  must be pixel-consistent between the two panels.
 ```
 
 ### 2. Smart crop (Jimp, deterministic)
@@ -59,8 +63,9 @@ CRITICAL OUTPUT PURITY (for frame extraction):
   one). Trim all four sides.
 - **Split:** near the horizontal center, find a narrow near-uniform vertical
   band (divider/gap) and cut there; fall back to exactly 50%.
-- **Per half:** verify the panel is tall (≈9:16 within tolerance), then resize
-  without cropping to 720×1280 PNG.
+- **Per half:** verify the panel is tall (≈9:16 within tolerance), then center
+  cover-crop to exactly 9:16, then resize to 720×1280 PNG (no anamorphic
+  distortion).
 - **Fail loudly:** if detection yields garbage (panel not portrait, margins
   >25% of canvas), the script exits non-zero with diagnostics instead of
   emitting bad frames.
