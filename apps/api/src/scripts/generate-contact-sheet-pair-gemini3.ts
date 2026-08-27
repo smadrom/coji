@@ -53,7 +53,7 @@ A 30-year-old American woman casually films herself at home. Generate a new beli
 
 LEFT / START: strong spontaneous surprise, wide eyes, open mouth, one hand instinctively on her chest, looking slightly away from camera.
 
-RIGHT / END: exact same woman with identical face, hairstyle and eye color (same iris shade in both frames), same clothes and same room a few seconds later, now happily looking toward the phone and making a peace/V sign.
+RIGHT / END: exact same woman with identical face, hairstyle and eye color (same iris shade in both frames), same clothes and same room a few seconds later, now turning toward the phone with sincere curiosity: brows slightly lifted, eyes engaged, the open palm of one hand pressed flat against her cheek and jawline with fingers held together pointing up along the cheek, mouth fully visible. No peace sign, no V sign, no spread fingers, no waving.
 
 The smartphone naturally moves between frames: slightly different position, tilt, framing and background parallax. The environment and objects remain consistent. It must feel like two frames extracted from one continuous handheld recording.
 

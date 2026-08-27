@@ -38,8 +38,13 @@ fragile).
 ### 1. Prompt v2
 
 The scene prompt's RIGHT / END line pins identity explicitly ("identical face,
-hairstyle and eye color (same iris shade in both frames)"); otherwise the
-original user prompt stays untouched. A purity block is appended:
+hairstyle and eye color (same iris shade in both frames)") and, per H01V01
+context (surprise → sincere curiosity hook), replaces the original peace/V
+sign with a flat-palm cheek gesture: "the open palm of one hand pressed flat
+against her cheek and jawline with fingers held together pointing up along the
+cheek, mouth fully visible. No peace sign, no V sign, no spread fingers, no
+waving." Otherwise the original user prompt stays untouched. A purity block is
+appended:
 
 ```
 CRITICAL OUTPUT PURITY (for frame extraction):
