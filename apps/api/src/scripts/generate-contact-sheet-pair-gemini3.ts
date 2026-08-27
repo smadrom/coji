@@ -8,14 +8,23 @@
  * Live, exactly one paid OpenRouter image call:
  *   bun apps/api/src/scripts/generate-contact-sheet-pair-gemini3.ts
  *
+ * From-raw reprocessing (zero paid calls, no API key needed): re-crop an
+ * already-generated raw image and write panels + manifest next to it:
+ *   CONTACT_SHEET_FROM_RAW=output/<run>/contact_sheet_raw.jpg bun apps/api/src/scripts/generate-contact-sheet-pair-gemini3.ts
+ *
  * Spec: docs/superpowers/specs/2026-08-27-contact-sheet-pair-crop-ready-design.md
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { Jimp } from 'jimp';
-import { detectPanelBoxes, extractPanels } from './contact-sheet-crop.ts';
+import {
+  type ExtractedPanels,
+  type PanelBoxes,
+  detectPanelBoxes,
+  extractPanels,
+} from './contact-sheet-crop.ts';
 
 const ROOT = resolve(import.meta.dir, '../../../..');
 const SCRIPT_PATH = resolve(import.meta.path);
@@ -106,6 +115,139 @@ function extensionForMime(mime: string): string {
   return '.png';
 }
 
+function mimeForPath(path: string): string {
+  const lower = path.toLowerCase();
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/png';
+}
+
+const CROP_CONTRACT = {
+  module: 'apps/api/src/scripts/contact-sheet-crop.ts',
+  targetPerPanel: { width: TARGET_WIDTH, height: TARGET_HEIGHT },
+  order: ['START left', 'END right'],
+};
+
+interface PostProcessedPanels {
+  boxes: PanelBoxes;
+  panels: ExtractedPanels;
+  startPath: string;
+  endPath: string;
+  reviewPath: string;
+  reviewBytes: Uint8Array;
+}
+
+async function writePanelsAndReview(
+  sheet: InstanceType<typeof Jimp>,
+  outDir: string,
+): Promise<PostProcessedPanels> {
+  const boxes = detectPanelBoxes(sheet.bitmap);
+  const panels = await extractPanels(sheet, boxes, TARGET_WIDTH, TARGET_HEIGHT);
+  const startPath = join(outDir, 'START_720x1280.png');
+  const endPath = join(outDir, 'END_720x1280.png');
+  await Promise.all([
+    writeFile(startPath, panels.start.bytes),
+    writeFile(endPath, panels.end.bytes),
+  ]);
+
+  const review = new Jimp({
+    width: TARGET_WIDTH * 2,
+    height: TARGET_HEIGHT,
+    color: 0x000000ff,
+  });
+  review.composite(await Jimp.read(Buffer.from(panels.start.bytes)), 0, 0);
+  review.composite(await Jimp.read(Buffer.from(panels.end.bytes)), TARGET_WIDTH, 0);
+  const reviewBytes = new Uint8Array(await review.getBuffer('image/png'));
+  const reviewPath = join(outDir, 'review_START-left_END-right_1440x1280.png');
+  await writeFile(reviewPath, reviewBytes);
+
+  return { boxes, panels, startPath, endPath, reviewPath, reviewBytes };
+}
+
+function cropManifestSection(sheet: InstanceType<typeof Jimp>, boxes: PanelBoxes) {
+  return {
+    boxes,
+    diagnostics: {
+      marginFractionW: (sheet.bitmap.width - boxes.outer.w) / sheet.bitmap.width,
+      marginFractionH: (sheet.bitmap.height - boxes.outer.h) / sheet.bitmap.height,
+    },
+  };
+}
+
+const VISUAL_GATE_PENDING = {
+  inspected: false,
+  accepted: null,
+  note: 'Must be completed after inspecting START, END and the review collage.',
+};
+
+/**
+ * Reprocess an already-generated raw image without any paid call: crop it
+ * into START/END panels and write the outputs plus a manifest into the raw
+ * file's own directory. Never overwrites an existing manifest.json (the
+ * original run's record) — falls back to manifest-recrop.json.
+ */
+async function reprocessFromRaw(fromRaw: string): Promise<void> {
+  const rawPath = resolve(fromRaw);
+  const outDir = dirname(rawPath);
+  const rawBytes = new Uint8Array(await readFile(rawPath));
+  // Jimp.read's structural return type is not assignable to
+  // InstanceType<typeof Jimp> (jimp 1.x conditional-type quirk in `write`);
+  // same runtime object, so cast once at the boundary.
+  const sheet = (await Jimp.read(Buffer.from(rawBytes))) as InstanceType<typeof Jimp>;
+  const { boxes, panels, startPath, endPath, reviewPath, reviewBytes } = await writePanelsAndReview(
+    sheet,
+    outDir,
+  );
+
+  const manifestPath = existsSync(join(outDir, 'manifest.json'))
+    ? join(outDir, 'manifest-recrop.json')
+    : join(outDir, 'manifest.json');
+  const manifest = {
+    schemaVersion: 1,
+    createdAt: new Date().toISOString(),
+    checkedInScript: SCRIPT_PATH,
+    fromRaw: rawPath,
+    dryRun: false,
+    paidImageCalls: 0,
+    cropContract: CROP_CONTRACT,
+    raw: {
+      path: rawPath,
+      mime: mimeForPath(rawPath),
+      sha256: sha256(rawBytes),
+      width: sheet.bitmap.width,
+      height: sheet.bitmap.height,
+    },
+    crop: cropManifestSection(sheet, boxes),
+    frames: {
+      START: { path: startPath, sha256: sha256(panels.start.bytes) },
+      END: { path: endPath, sha256: sha256(panels.end.bytes) },
+    },
+    review: { path: reviewPath, sha256: sha256(reviewBytes) },
+    cost: {
+      exactUsd: null,
+      source: 'reprocessed from existing raw; see original run manifest',
+    },
+    visualGate: VISUAL_GATE_PENDING,
+  };
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+  console.log(
+    JSON.stringify(
+      {
+        fromRaw: rawPath,
+        paidImageCalls: 0,
+        cropBoxes: boxes,
+        startPath,
+        endPath,
+        reviewPath,
+        manifestPath,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
 async function loadEnvFile(path: string, override = false): Promise<void> {
   if (!existsSync(path)) return;
   const source = await Bun.file(path).text();
@@ -140,6 +282,14 @@ async function main(): Promise<void> {
 
   const dryRun =
     process.env.CONTACT_SHEET_DRY_RUN?.trim() === 'true' || Bun.argv.includes('--dry-run');
+
+  // From-raw reprocessing: no paid call, no API key, no new run directory.
+  const fromRaw = process.env.CONTACT_SHEET_FROM_RAW?.trim();
+  if (fromRaw) {
+    await reprocessFromRaw(fromRaw);
+    return;
+  }
+
   const runId = `contact-sheet-pair-gemini3-${dryRun ? 'preflight' : 'run'}-${timestamp()}`;
   if (!/^[A-Za-z0-9._-]+$/.test(runId)) throw new Error(`Unsafe run id: ${runId}`);
   const outDir = resolve(ROOT, 'output', runId);
@@ -163,11 +313,7 @@ async function main(): Promise<void> {
       resolution: RESOLUTION,
       n: 1,
     },
-    cropContract: {
-      module: 'apps/api/src/scripts/contact-sheet-crop.ts',
-      targetPerPanel: { width: TARGET_WIDTH, height: TARGET_HEIGHT },
-      order: ['START left', 'END right'],
-    },
+    cropContract: CROP_CONTRACT,
   };
   const manifestPath = join(outDir, 'manifest.json');
 
@@ -234,25 +380,10 @@ async function main(): Promise<void> {
   // InstanceType<typeof Jimp> (jimp 1.x conditional-type quirk in `write`);
   // same runtime object, so cast once at the boundary.
   const sheet = (await Jimp.read(Buffer.from(rawBytes))) as InstanceType<typeof Jimp>;
-  const boxes = detectPanelBoxes(sheet.bitmap);
-  const panels = await extractPanels(sheet, boxes, TARGET_WIDTH, TARGET_HEIGHT);
-  const startPath = join(outDir, 'START_720x1280.png');
-  const endPath = join(outDir, 'END_720x1280.png');
-  await Promise.all([
-    writeFile(startPath, panels.start.bytes),
-    writeFile(endPath, panels.end.bytes),
-  ]);
-
-  const review = new Jimp({
-    width: TARGET_WIDTH * 2,
-    height: TARGET_HEIGHT,
-    color: 0x000000ff,
-  });
-  review.composite(await Jimp.read(Buffer.from(panels.start.bytes)), 0, 0);
-  review.composite(await Jimp.read(Buffer.from(panels.end.bytes)), TARGET_WIDTH, 0);
-  const reviewBytes = new Uint8Array(await review.getBuffer('image/png'));
-  const reviewPath = join(outDir, 'review_START-left_END-right_1440x1280.png');
-  await writeFile(reviewPath, reviewBytes);
+  const { boxes, panels, startPath, endPath, reviewPath, reviewBytes } = await writePanelsAndReview(
+    sheet,
+    outDir,
+  );
 
   const manifest = {
     ...baseManifest,
@@ -269,13 +400,7 @@ async function main(): Promise<void> {
       width: sheet.bitmap.width,
       height: sheet.bitmap.height,
     },
-    crop: {
-      boxes,
-      diagnostics: {
-        marginFractionW: (sheet.bitmap.width - boxes.outer.w) / sheet.bitmap.width,
-        marginFractionH: (sheet.bitmap.height - boxes.outer.h) / sheet.bitmap.height,
-      },
-    },
+    crop: cropManifestSection(sheet, boxes),
     frames: {
       START: { path: startPath, sha256: sha256(panels.start.bytes) },
       END: { path: endPath, sha256: sha256(panels.end.bytes) },
@@ -285,11 +410,7 @@ async function main(): Promise<void> {
       exactUsd: scalarNumber(payload.usage?.cost),
       source: 'OpenRouter usage.cost',
     },
-    visualGate: {
-      inspected: false,
-      accepted: null,
-      note: 'Must be completed after inspecting START, END and the review collage.',
-    },
+    visualGate: VISUAL_GATE_PENDING,
     downstream: { fal: false, kling: false, video: false, telegram: false },
   };
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

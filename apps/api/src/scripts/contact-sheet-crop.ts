@@ -103,10 +103,28 @@ function columnFractions(bitmap: Bitmap, bg: Rgb): number[] {
 }
 
 function longestContentRun(fractions: number[]): { start: number; end: number } {
+  // Bridge narrow background-colored gaps enclosed by content on both
+  // sides (e.g. a thin divider between panels on a same-colored matte), so
+  // one divider column cannot split the content into two half-width runs.
+  // Gaps longer than the limit still split: a wide matte band or a sparse
+  // text band is never absorbed into the content run.
+  const bridgeLimit = Math.max(8, Math.round(fractions.length * 0.01));
+  const content = fractions.map((fraction) => fraction >= CONTENT_FRACTION_THRESHOLD);
+  let gapStart = -1;
+  for (let i = 0; i <= content.length; i++) {
+    const isContent = i < content.length && content[i]!;
+    if (!isContent && gapStart < 0) gapStart = i;
+    if (isContent && gapStart >= 0) {
+      if (gapStart > 0 && i - gapStart <= bridgeLimit) {
+        for (let j = gapStart; j < i; j++) content[j] = true;
+      }
+      gapStart = -1;
+    }
+  }
   let best = { start: 0, end: 0 };
   let current = -1;
-  for (let i = 0; i <= fractions.length; i++) {
-    const isContent = i < fractions.length && fractions[i]! >= CONTENT_FRACTION_THRESHOLD;
+  for (let i = 0; i <= content.length; i++) {
+    const isContent = i < content.length && content[i]!;
     if (isContent && current < 0) current = i;
     if (!isContent && current >= 0) {
       if (i - current > best.end - best.start) best = { start: current, end: i };

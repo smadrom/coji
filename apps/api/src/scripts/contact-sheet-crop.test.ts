@@ -73,6 +73,23 @@ describe('detectPanelBoxes', () => {
     expect(boxes.right).toEqual({ x: 257, y: 16, w: 239, h: 394 });
   });
 
+  test('bridges a thin pure-black divider when the background is black too', () => {
+    // Reproduces the live run failure (margins too large w 50.2%, h 13.3%):
+    // black letterbox bars top/bottom and a 4px pure-black divider at
+    // x=254..258. With background also black the divider column reads as a
+    // content gap and must be bridged, not split the run in two.
+    const image = new Jimp({ width: 512, height: 512, color: 0x000000ff });
+    fillNoise(image, { x: 0, y: 34, w: 254, h: 444 }, 101);
+    fillNoise(image, { x: 258, y: 34, w: 254, h: 444 }, 202);
+
+    const boxes = detectPanelBoxes(image.bitmap);
+
+    expect(boxes.outer).toEqual({ x: 0, y: 34, w: 512, h: 444 });
+    expect(boxes.divider).toEqual({ x: 254, y: 34, w: 4, h: 444 });
+    expect(boxes.left).toEqual({ x: 0, y: 34, w: 254, h: 444 });
+    expect(boxes.right).toEqual({ x: 258, y: 34, w: 254, h: 444 });
+  });
+
   test('throws on a blank canvas', () => {
     const image = new Jimp({ width: 512, height: 512, color: BG });
     expect(() => detectPanelBoxes(image.bitmap)).toThrow(/no content region/);
