@@ -47,8 +47,9 @@ describe('save/load roundtrip', () => {
     s.spendUsd = 0.14;
     await saveState(dir, s);
     const loaded = await loadState(dir);
-    expect(loaded?.id).toBe('H02V01');
-    expect(loaded?.spendUsd).toBe(0.14);
-    expect(loaded?.updatedAt >= s.updatedAt).toBe(true);
+    if (!loaded) throw new Error('expected persisted state');
+    expect(loaded.id).toBe('H02V01');
+    expect(loaded.spendUsd).toBe(0.14);
+    expect(loaded.updatedAt >= s.updatedAt).toBe(true);
   });
 });
