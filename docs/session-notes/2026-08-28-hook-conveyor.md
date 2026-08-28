@@ -39,10 +39,11 @@ The three 2026-08-27 one-off scripts keep working as thin CLIs over these stages
 
 ## Variant contract
 
-Per variant: `persona`, `background`, `line`, optional `voice` (any
-ElevenLabs voice_id; Matilda `XrExE9yKIg1WjnnlVkGX` is the default).
-Everything else is fixed. `line` ≤ 120 chars. Ids unique case-insensitively
-(Windows dir names).
+Per variant: `persona`, `background`, `line`, optional `subject` (`woman` |
+`man`, default `woman` — drives pronouns across all fixed prompt blocks),
+optional `voice` (any ElevenLabs voice_id; Matilda `XrExE9yKIg1WjnnlVkGX` is
+the default). Everything else is fixed. `line` ≤ 120 chars. Ids unique
+case-insensitively (Windows dir names).
 
 ## Commands (run from repo root)
 
@@ -75,3 +76,8 @@ existing states.
   twice. STS keeps the Kling native timing, so there is nothing to measure.
 - **No gates.** Full auto was an explicit user decision after the
   gate-per-variant flow proved to be babysitting.
+- **Held-gaze choreography (user-directed).** During the surprise beat the
+  head stays put — gaze off into the distance, emotion on the face, hand on
+  the chest; the whole-head turn to camera is a separate beat right before
+  the line. Without it, Kling wanders the head into a profile turn mid-beat
+  (seen on the first 720p run; fixed in the second, H03V01).
