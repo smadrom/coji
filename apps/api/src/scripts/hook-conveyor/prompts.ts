@@ -70,15 +70,16 @@ export function contactSheetPrompt(variant?: HookVariant): string {
   return `${scene}\n\n${purity}`;
 }
 
-/** Choreography (user-directed 2026-08-28): during the surprise beat the
- *  head STAYS PUT — gaze off into the distance, emotion plays on the face,
+/** Choreography (user-directed 2026-08-28): the surprise beat is PEERING at
+ *  something specific off-camera — eyes locked on it with only tiny natural
+ *  shifts (no darting/scanning), head stays put, emotion plays on the face,
  *  hand on the chest. The whole-head turn to camera is a separate deliberate
  *  beat right before the line. */
 export function videoPrompt(line: string, subject?: HookVariant['subject']): string {
   const subj = SUBJECTS[subject ?? 'woman'];
   return [
     'Handheld front-camera selfie at home.',
-    `${subj.S} looks off into the distance in surprise, holding the gaze — ${subj.poss} head stays put while the emotion plays on ${subj.poss} face, hand pressed to ${subj.poss} chest.`,
+    `${subj.S} is peering at something specific off-camera in growing surprise — eyes locked on it with only tiny natural shifts, ${subj.poss} head stays put while the emotion plays on ${subj.poss} face, hand pressed to ${subj.poss} chest.`,
     `Then ${subj.s} turns ${subj.poss} whole head to the camera, brings ${subj.poss} open palm to ${subj.poss} cheek, and says: "${line}"`,
     'Subtle realistic motion, stable identity and background.',
   ].join(' ');
