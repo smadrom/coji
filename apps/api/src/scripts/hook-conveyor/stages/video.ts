@@ -1,5 +1,7 @@
-/** Stage 3: Kling v3 Pro i2v with native audio (the model speaks the line
- *  with its own timing). One paid fal call: 5s x $0.168 = $0.84. */
+/** Stage 3: Kling v3 Standard i2v with native audio (the model speaks the line
+ *  with its own timing). Standard = 720p output natively — the delivery
+ *  resolution is chosen AT THE MODEL, never post-scaled (user decision
+ *  2026-08-28: video 720 only, no FullHD). One paid fal call: 5s x $0.126 = $0.63. */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Jimp } from 'jimp';
@@ -14,8 +16,8 @@ import {
   sha256,
 } from '../util.ts';
 
-const MODEL = 'fal-ai/kling-video/v3/pro/image-to-video';
-const PRICE_USD_PER_SECOND_AUDIO_ON = 0.168;
+const MODEL = 'fal-ai/kling-video/v3/standard/image-to-video';
+const PRICE_USD_PER_SECOND_AUDIO_ON = 0.126;
 const DURATION_SECONDS = 5;
 const FRAME_WIDTH = 720;
 const FRAME_HEIGHT = 1280;
@@ -38,7 +40,7 @@ export async function generateVideo(opts: {
   const frameBytes = new Uint8Array(await readFile(opts.startFramePath));
   const frameHash = sha256(frameBytes);
   if (opts.startFrameSha256 && opts.startFrameSha256 !== frameHash) {
-    throw new Error('START frame does not match the gate-accepted manifest hash');
+    throw new Error('START frame does not match the frames-manifest hash');
   }
   const frame = await Jimp.read(Buffer.from(frameBytes));
   if (frame.bitmap.width !== FRAME_WIDTH || frame.bitmap.height !== FRAME_HEIGHT) {

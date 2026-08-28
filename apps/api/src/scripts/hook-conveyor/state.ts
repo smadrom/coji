@@ -1,12 +1,13 @@
 // apps/api/src/scripts/hook-conveyor/state.ts
 /** Per-variant state: output/hooks/<id>/state.json. The orchestrator is
  *  idempotent because this file is the single source of truth: current stage,
- *  paid requestIds, spend, and the human gate verdict. */
+ *  paid requestIds, spend. Fully automatic — no human gates (user decision
+ *  2026-08-28). */
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export type StageName = 'frames' | 'gate' | 'video' | 'revoice' | 'done';
+export type StageName = 'frames' | 'video' | 'revoice' | 'done';
 
 export interface VariantState {
   schemaVersion: 1;
@@ -15,7 +16,6 @@ export interface VariantState {
   stage: StageName;
   failed: { at: string; stage: StageName; message: string } | null;
   spendUsd: number;
-  gate: { accepted: boolean | null; note: string | null; at: string | null };
   /** stage name -> fal requestId, persisted BEFORE polling. */
   requestIds: Record<string, string>;
   /** stage name -> primary artifact path. */
@@ -23,10 +23,7 @@ export interface VariantState {
   updatedAt: string;
 }
 
-export type Action =
-  | { type: 'run'; stage: 'frames' | 'video' | 'revoice' }
-  | { type: 'await-gate' }
-  | { type: 'done' };
+export type Action = { type: 'run'; stage: 'frames' | 'video' | 'revoice' } | { type: 'done' };
 
 export function initialState(id: string): VariantState {
   return {
@@ -35,7 +32,6 @@ export function initialState(id: string): VariantState {
     stage: 'frames',
     failed: null,
     spendUsd: 0,
-    gate: { accepted: null, note: null, at: null },
     requestIds: {},
     artifacts: {},
     updatedAt: new Date().toISOString(),
@@ -44,18 +40,14 @@ export function initialState(id: string): VariantState {
 
 export function nextAction(state: VariantState): Action {
   if (state.failed) {
-    if (state.failed.stage === 'gate' || state.failed.stage === 'done') {
-      throw new Error(`STATE_INVALID: cannot retry stage "${state.failed.stage}"`);
+    if (state.failed.stage === 'done') {
+      throw new Error(`STATE_INVALID: cannot retry stage "done"`);
     }
     return { type: 'run', stage: state.failed.stage };
   }
   switch (state.stage) {
     case 'frames':
       return { type: 'run', stage: 'frames' };
-    case 'gate':
-      if (state.gate.accepted === true) return { type: 'run', stage: 'video' };
-      if (state.gate.accepted === false) return { type: 'done' }; // rejected: terminal
-      return { type: 'await-gate' };
     case 'video':
       return { type: 'run', stage: 'video' };
     case 'revoice':

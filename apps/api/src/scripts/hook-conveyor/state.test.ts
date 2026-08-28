@@ -15,17 +15,13 @@ describe('nextAction', () => {
   test('fresh state runs frames', () => {
     expect(nextAction(initialState('H02V01'))).toEqual({ type: 'run', stage: 'frames' });
   });
-  test('after frames the gate waits for a human verdict', () => {
-    const s = { ...initialState('H02V01'), stage: 'gate' as const };
-    expect(nextAction(s)).toEqual({ type: 'await-gate' });
+  test('after frames the video runs (no gates — fully automatic)', () => {
+    const s = { ...initialState('H02V01'), stage: 'video' as const };
+    expect(nextAction(s)).toEqual({ type: 'run', stage: 'video' });
   });
-  test('accepted gate runs video; rejected gate is terminal', () => {
-    const accepted = { ...initialState('H02V01'), stage: 'gate' as const };
-    accepted.gate = { accepted: true, note: null, at: 'x' };
-    expect(nextAction(accepted)).toEqual({ type: 'run', stage: 'video' });
-    const rejected = { ...initialState('H02V01'), stage: 'gate' as const };
-    rejected.gate = { accepted: false, note: 'eyes differ', at: 'x' };
-    expect(nextAction(rejected)).toEqual({ type: 'done' });
+  test('after video the revoice runs', () => {
+    const s = { ...initialState('H02V01'), stage: 'revoice' as const };
+    expect(nextAction(s)).toEqual({ type: 'run', stage: 'revoice' });
   });
   test('a failed stage is retried, not skipped', () => {
     const s = { ...initialState('H02V01'), stage: 'video' as const };

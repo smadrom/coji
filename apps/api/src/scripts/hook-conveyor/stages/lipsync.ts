@@ -1,5 +1,6 @@
-/** Stage 4b: fal Kling LipSync (audio-to-video, $0.014 per 5s) — re-voices
- *  the source video to the Matilda track built by revoice-audio.ts. */
+/** Historical stage: fal Kling LipSync (audio-to-video, $0.014 per 5s).
+ *  Kept for the one-off revoice-h01v01-hook.ts CLI. The conveyor itself uses
+ *  ElevenLabs STS (stages/revoice.ts) since 2026-08-28 — no lipsync pass. */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { S3StorageProvider } from '../../../providers/s3.ts';

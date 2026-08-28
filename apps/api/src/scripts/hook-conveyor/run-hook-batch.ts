@@ -1,32 +1,29 @@
 // apps/api/src/scripts/hook-conveyor/run-hook-batch.ts
-/** Hook conveyor orchestrator. Idempotent: output/hooks/<id>/state.json is the
- *  single source of truth; re-runs resume and never repay a completed step.
+/** Hook conveyor orchestrator. Fully automatic: frames -> video -> STS re-voice
+ *  -> final.mp4. No human gates (user decision 2026-08-28). Idempotent:
+ *  output/hooks/<id>/state.json is the single source of truth; re-runs resume
+ *  and never repay a completed step.
  *
- *  Run:    bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json [--dry-run] [--max-spend 10]
- *  Gate:   ... --batch hooks-batch.json --accept <id> [--note "..."] | --reject <id> [--note "..."]
+ *  Run: bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json [--dry-run] [--max-spend 10]
  */
-import { mkdir, rename } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { loadBatchFile } from './batch.ts';
+import { loadBatchFile, type HookVariant } from './batch.ts';
 import { initialState, loadState, nextAction, saveState, type VariantState } from './state.ts';
 import { generateFrames } from './stages/frames.ts';
-import { lipsyncRevoice } from './stages/lipsync.ts';
-import { buildRevoiceAudio } from './stages/revoice-audio.ts';
+import { stsRevoice } from './stages/revoice.ts';
 import { generateVideo } from './stages/video.ts';
 import { loadEnvChain, safeDiagnostic } from './util.ts';
 
 // This file sits one level deeper than the old CLIs: five levels up, not four.
 const ROOT = resolve(import.meta.dir, '../../../../..');
 /** Quoted cost per paid stage, used by --dry-run and --max-spend. */
-const QUOTED_COST_USD = { frames: 0.14, video: 0.84, revoice: 0.02 } as const;
+const QUOTED_COST_USD = { frames: 0.14, video: 0.63, revoice: 0.01 } as const;
 
 interface Args {
   batch: string;
   dryRun: boolean;
   maxSpend: number | null;
-  accept: string | null;
-  reject: string | null;
-  note: string | null;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -42,41 +39,22 @@ function parseArgs(argv: string[]): Args {
     return value;
   };
   const batch = get('--batch');
-  if (!batch) throw new Error('USAGE: --batch <hooks-batch.json> [--dry-run] [--max-spend N] [--accept|--reject <id> [--note "..."]]');
+  if (!batch) {
+    throw new Error('USAGE: --batch <hooks-batch.json> [--dry-run] [--max-spend N]');
+  }
   const maxSpendRaw = get('--max-spend');
   const maxSpend = maxSpendRaw === null ? null : Number(maxSpendRaw);
   if (maxSpend !== null && (!Number.isFinite(maxSpend) || maxSpend <= 0)) {
     throw new Error('USAGE: --max-spend must be a positive number');
   }
-  const accept = get('--accept');
-  const reject = get('--reject');
-  if (accept && reject) throw new Error('USAGE: --accept and --reject are mutually exclusive');
-  return {
-    batch,
-    dryRun: argv.includes('--dry-run'),
-    maxSpend,
-    accept,
-    reject,
-    note: get('--note'),
-  };
-}
-
-async function setGate(args: Args): Promise<void> {
-  const id = args.accept ?? args.reject;
-  if (!id) throw new Error('USAGE: --accept or --reject needs a variant id');
-  const dir = resolve(ROOT, 'output/hooks', id);
-  const state = await loadState(dir);
-  if (!state) throw new Error(`No state for variant ${id} (has its frames stage run?)`);
-  state.gate = { accepted: Boolean(args.accept), note: args.note, at: new Date().toISOString() };
-  await saveState(dir, state);
-  console.log(JSON.stringify({ id, gate: state.gate }, null, 2));
+  return { batch, dryRun: argv.includes('--dry-run'), maxSpend };
 }
 
 /** Runs one stage of one variant; updates state in place. Caller persists. */
 async function runStage(
   state: VariantState,
   stage: 'frames' | 'video' | 'revoice',
-  variant: { persona: string; background: string; line: string },
+  variant: HookVariant,
 ): Promise<void> {
   const dir = resolve(ROOT, 'output/hooks', state.id);
   await mkdir(dir, { recursive: true });
@@ -85,7 +63,7 @@ async function runStage(
     // Free resume: if a raw already exists from a crashed run, re-crop it.
     const result = await generateFrames({
       outDir: dir,
-      variant: { id: state.id, ...variant },
+      variant,
       fromRaw: state.artifacts.framesRaw,
       onRawWritten: async (p) => {
         state.artifacts.framesRaw = p;
@@ -96,7 +74,7 @@ async function runStage(
     state.artifacts.framesRaw = result.rawPath;
     state.artifacts.frames = result.reviewPath;
     state.spendUsd += result.exactCostUsd ?? QUOTED_COST_USD.frames;
-    state.stage = 'gate';
+    state.stage = 'video';
     return;
   }
   if (stage === 'video') {
@@ -120,22 +98,15 @@ async function runStage(
     state.stage = 'revoice';
     return;
   }
-  // revoice = build Matilda audio, then the lipsync pass.
-  const audio = await buildRevoiceAudio({ line: variant.line, videoPath: state.artifacts.video!, outDir: dir });
-  const result = await lipsyncRevoice({
+  // revoice = ElevenLabs STS on the Kling native track + mux back. Voice comes
+  // from the variant (default Matilda); no lipsync, no onset measurement.
+  const result = await stsRevoice({
     videoPath: state.artifacts.video!,
-    audioPath: audio.audioPath,
+    voiceId: variant.voice,
     outDir: dir,
-    storagePrefix: `hook-conveyor/${state.id}`,
-    resumeRequestId: state.requestIds.revoice,
-    onRequestId: async (id) => {
-      state.requestIds.revoice = id;
-      await persist();
-    },
   });
-  await rename(result.videoPath, resolve(dir, 'final.mp4'));
-  state.artifacts.final = resolve(dir, 'final.mp4');
-  state.spendUsd += result.quotedCostUsd;
+  state.artifacts.final = result.finalPath;
+  state.spendUsd += QUOTED_COST_USD.revoice;
   state.stage = 'done';
 }
 
@@ -143,11 +114,6 @@ async function main(): Promise<void> {
   await loadEnvChain(ROOT);
   const args = parseArgs(Bun.argv.slice(2));
   const variants = await loadBatchFile(args.batch);
-
-  if (args.accept || args.reject) {
-    await setGate(args);
-    return;
-  }
 
   if (args.dryRun) {
     const perVariant = QUOTED_COST_USD.frames + QUOTED_COST_USD.video + QUOTED_COST_USD.revoice;
@@ -180,20 +146,17 @@ async function main(): Promise<void> {
     batchSpend += state.spendUsd;
   }
 
-  const pendingGates: string[] = [];
   for (const v of variants) {
     const state = states.get(v.id)!;
     const dir = resolve(ROOT, 'output/hooks', v.id);
     for (;;) {
       const action = nextAction(state);
       if (action.type === 'done') break;
-      if (action.type === 'await-gate') {
-        pendingGates.push(`${v.id}: ${dir}/review_START-left_END-right_1440x1280.png`);
-        break;
-      }
       const quoted = QUOTED_COST_USD[action.stage];
       if (args.maxSpend !== null && batchSpend + quoted > args.maxSpend) {
-        console.log(`[budget] stopping: $${batchSpend.toFixed(2)} spent, next stage ${action.stage} quotes $${quoted} over --max-spend $${args.maxSpend}`);
+        console.log(
+          `[budget] stopping: $${batchSpend.toFixed(2)} spent, next stage ${action.stage} quotes $${quoted} over --max-spend $${args.maxSpend}`,
+        );
         break;
       }
       state.failed = null;
@@ -220,10 +183,14 @@ async function main(): Promise<void> {
       {
         variants: variants.map((v) => {
           const s = states.get(v.id)!;
-          return { id: v.id, stage: s.stage, failed: s.failed?.message ?? null, spendUsd: Number(s.spendUsd.toFixed(3)) };
+          return {
+            id: v.id,
+            stage: s.stage,
+            failed: s.failed?.message ?? null,
+            spendUsd: Number(s.spendUsd.toFixed(3)),
+          };
         }),
         batchSpendUsd: Number(batchSpend.toFixed(3)),
-        pendingGates,
       },
       null,
       2,

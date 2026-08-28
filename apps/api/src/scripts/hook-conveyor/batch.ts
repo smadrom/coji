@@ -8,6 +8,8 @@ export interface HookVariant {
   persona: string;
   background: string;
   line: string;
+  /** ElevenLabs voice_id for the STS re-voice; default Matilda when omitted. */
+  voice?: string;
 }
 
 /** ~2s of speech; must fit the 5s video after the held-surprise beat. */
@@ -32,11 +34,15 @@ export function parseBatch(raw: unknown): HookVariant[] {
         throw new Error(`BATCH_INVALID: ${where}.${name} must be a non-empty string`);
       }
     }
+    if (fields.voice !== undefined && (typeof fields.voice !== 'string' || !fields.voice.trim())) {
+      throw new Error(`BATCH_INVALID: ${where}.voice must be a non-empty string when present`);
+    }
     const variant: HookVariant = {
       id: (fields.id as string).trim(),
       persona: (fields.persona as string).trim(),
       background: (fields.background as string).trim(),
       line: (fields.line as string).trim(),
+      ...(typeof fields.voice === 'string' ? { voice: fields.voice.trim() } : {}),
     };
     if (!ID_PATTERN.test(variant.id)) {
       throw new Error(`BATCH_INVALID: ${where}.id "${variant.id}" is unsafe for a directory name`);
