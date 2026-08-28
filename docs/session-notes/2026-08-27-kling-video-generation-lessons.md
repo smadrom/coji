@@ -101,3 +101,18 @@ Do not economize on the creative-defining link (the video model). Economize
 on technical passes: relayout $0 (from saved raws), lipsync $0.014, TTS
 cents. "Most expensive" is not the heuristic — right class per link is; the
 cheap avatar lost because it was the wrong class, not because it was cheap.
+
+## Corrections from the 2026-08-28 conveyor run
+
+- **Resolution: the H01 delivery spec claim was wrong.** This doc said
+  "720×1280 in → 1080×1920 out matches the H01 delivery spec" — it does not.
+  User requirement (2026-08-28): photos may be HD, VIDEO IS 720 ONLY. The
+  conveyor uses Kling v3 **Standard** ($0.126/s audio on), which renders
+  720×1280 natively — resolution chosen at the model, never post-scaled.
+- **Re-voice: STS replaced the lipsync approach.** The TTS-master + adelay +
+  Kling lipsync chain is fragile to Kling's speech-onset variance (3.0s one
+  day, 3.8s the next) and broke the first conveyor run (re-voice placed on a
+  breath at 0.66s → line heard twice). ElevenLabs speech-to-speech converts
+  the timbre of the Kling native track while keeping its exact timing —
+  no onset measurement, no lipsync pass, works for any line. Use
+  `eleven_multilingual_sts_v2` + mux with `-c:v copy`.
