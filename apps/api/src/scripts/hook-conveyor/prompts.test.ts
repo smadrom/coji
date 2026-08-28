@@ -55,11 +55,12 @@ describe('contactSheetPrompt', () => {
 });
 
 describe('videoPrompt', () => {
-  test('default (woman): peering choreography with the line verbatim in beat three', () => {
+  test('default (woman): frozen-stare choreography with the line verbatim in beat three', () => {
     const prompt = videoPrompt('hey, look at this!');
     expect(prompt).toBe(
       'Handheld front-camera selfie at home. ' +
-        'She is peering at something specific off-camera in growing surprise — eyes locked on it with only tiny natural shifts, her head stays put while the emotion plays on her face, hand pressed to her chest. ' +
+        'She stares at one point off to the side in surprise — eyes wide and still, emotion playing on her face, hand pressed to her chest. ' +
+        'She leans in slightly toward it and squints a little, without turning her head or moving her eyes around. ' +
         'Then she turns her whole head to the camera, brings her open palm to her cheek, and says: "hey, look at this!" ' +
         'Subtle realistic motion, stable identity and background.',
     );
@@ -68,7 +69,8 @@ describe('videoPrompt', () => {
     const prompt = videoPrompt('hey, look at this!', 'man');
     expect(prompt).toBe(
       'Handheld front-camera selfie at home. ' +
-        'He is peering at something specific off-camera in growing surprise — eyes locked on it with only tiny natural shifts, his head stays put while the emotion plays on his face, hand pressed to his chest. ' +
+        'He stares at one point off to the side in surprise — eyes wide and still, emotion playing on his face, hand pressed to his chest. ' +
+        'He leans in slightly toward it and squints a little, without turning his head or moving his eyes around. ' +
         'Then he turns his whole head to the camera, brings his open palm to his cheek, and says: "hey, look at this!" ' +
         'Subtle realistic motion, stable identity and background.',
     );

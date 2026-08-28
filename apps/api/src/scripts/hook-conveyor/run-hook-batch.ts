@@ -80,10 +80,11 @@ async function runStage(
   if (stage === 'video') {
     const framesManifest = JSON.parse(
       await Bun.file(resolve(dir, 'frames-manifest.json')).text(),
-    ) as { frames: { START: { path: string; sha256: string } } };
+    ) as { frames: { START: { path: string; sha256: string }; END: { path: string } } };
     const result = await generateVideo({
       startFramePath: framesManifest.frames.START.path,
       startFrameSha256: framesManifest.frames.START.sha256,
+      endFramePath: framesManifest.frames.END.path,
       line: variant.line,
       subject: variant.subject,
       outDir: dir,

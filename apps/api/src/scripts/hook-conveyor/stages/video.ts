@@ -33,6 +33,7 @@ export async function generateVideo(opts: {
   startFrameSha256?: string;
   line: string;
   subject?: 'woman' | 'man';
+  endFramePath?: string;
   outDir: string;
   storagePrefix: string;
   resumeRequestId?: string;
@@ -61,15 +62,30 @@ export async function generateVideo(opts: {
   const frameKey = `${opts.storagePrefix}/START_720x1280.png`;
   await storage.put(frameKey, frameBytes, 'image/png');
 
+  // END frame anchors the trajectory (user decision 2026-08-28: always on) —
+  // the model must travel START→END instead of improvising mid-clip motion.
+  let endFrameKey: string | null = null;
+  if (opts.endFramePath) {
+    const endBytes = new Uint8Array(await readFile(opts.endFramePath));
+    const endFrame = await Jimp.read(Buffer.from(endBytes));
+    if (endFrame.bitmap.width !== FRAME_WIDTH || endFrame.bitmap.height !== FRAME_HEIGHT) {
+      throw new Error(`END frame must be ${FRAME_WIDTH}x${FRAME_HEIGHT}`);
+    }
+    endFrameKey = `${opts.storagePrefix}/END_720x1280.png`;
+    await storage.put(endFrameKey, endBytes, 'image/png');
+  }
+
   let requestId = opts.resumeRequestId;
   if (!requestId) {
     const imageUrl = await storage.getSignedUrl(frameKey, 1800);
+    const endImageUrl = endFrameKey ? await storage.getSignedUrl(endFrameKey, 1800) : null;
     const submitted = await falRequest<{ request_id?: unknown }>(
       apiKey,
       'POST',
       `${FAL_QUEUE_BASE}/${MODEL}`,
       {
         start_image_url: imageUrl,
+        ...(endImageUrl ? { end_image_url: endImageUrl } : {}),
         prompt: videoPrompt(opts.line, opts.subject),
         duration: String(DURATION_SECONDS),
         generate_audio: true,

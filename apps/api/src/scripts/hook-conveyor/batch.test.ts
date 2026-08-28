@@ -37,6 +37,7 @@ describe('parseBatch', () => {
   });
   test('accepts an optional subject and voice', () => {
     const [v] = parseBatch([{ ...valid, subject: 'man', voice: 'abc123' }]);
+    if (!v) throw new Error('expected one parsed variant');
     expect(v.subject).toBe('man');
     expect(v.voice).toBe('abc123');
   });

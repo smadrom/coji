@@ -70,16 +70,16 @@ export function contactSheetPrompt(variant?: HookVariant): string {
   return `${scene}\n\n${purity}`;
 }
 
-/** Choreography (user-directed 2026-08-28): the surprise beat is PEERING at
- *  something specific off-camera — eyes locked on it with only tiny natural
- *  shifts (no darting/scanning), head stays put, emotion plays on the face,
- *  hand on the chest. The whole-head turn to camera is a separate deliberate
- *  beat right before the line. */
+/** Choreography (user-directed 2026-08-28): the surprise beat is a FROZEN
+ *  stare at one off-camera point — eyes wide and still (no darting, no
+ *  scanning). Physical engagement comes from the body: a slight lean-in and
+ *  a small squint, head and eyes staying fixed. The whole-head turn to
+ *  camera is a separate deliberate beat right before the line. */
 export function videoPrompt(line: string, subject?: HookVariant['subject']): string {
   const subj = SUBJECTS[subject ?? 'woman'];
   return [
     'Handheld front-camera selfie at home.',
-    `${subj.S} is peering at something specific off-camera in growing surprise — eyes locked on it with only tiny natural shifts, ${subj.poss} head stays put while the emotion plays on ${subj.poss} face, hand pressed to ${subj.poss} chest.`,
+    `${subj.S} stares at one point off to the side in surprise — eyes wide and still, emotion playing on ${subj.poss} face, hand pressed to ${subj.poss} chest. ${subj.S} leans in slightly toward it and squints a little, without turning ${subj.poss} head or moving ${subj.poss} eyes around.`,
     `Then ${subj.s} turns ${subj.poss} whole head to the camera, brings ${subj.poss} open palm to ${subj.poss} cheek, and says: "${line}"`,
     'Subtle realistic motion, stable identity and background.',
   ].join(' ');
