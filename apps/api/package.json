@@ -19,6 +19,11 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:seed:dev": "bun run src/scripts/seed-dev.ts",
+    "h01:intro": "bun run src/scripts/generate-h01v01-intro.ts",
+    "h01:continue-video": "bun run src/scripts/continue-h01v01-video.ts",
+    "h01:placeholder": "bun run src/scripts/compose-h01v01-placeholder.ts",
+    "h01:retry": "bun run src/scripts/run-h01v01-retry.ts",
+    "hooks:batch": "bun run src/scripts/hook-conveyor/run-hook-batch.ts",
     "db:seed:ui-templates": "bun run src/scripts/seed-ui-templates.ts"
   },
   "dependencies": {
