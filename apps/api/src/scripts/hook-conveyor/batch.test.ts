@@ -35,4 +35,12 @@ describe('parseBatch', () => {
       'BATCH_INVALID',
     );
   });
+  test('accepts an optional subject and voice', () => {
+    const [v] = parseBatch([{ ...valid, subject: 'man', voice: 'abc123' }]);
+    expect(v.subject).toBe('man');
+    expect(v.voice).toBe('abc123');
+  });
+  test('rejects an unknown subject', () => {
+    expect(() => parseBatch([{ ...valid, subject: 'robot' }])).toThrow('BATCH_INVALID');
+  });
 });

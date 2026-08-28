@@ -10,7 +10,12 @@ export interface HookVariant {
   line: string;
   /** ElevenLabs voice_id for the STS re-voice; default Matilda when omitted. */
   voice?: string;
+  /** Avatar subject; drives pronouns in the fixed prompt blocks. Default woman. */
+  subject?: SubjectId;
 }
+
+export const SUBJECT_IDS = ['woman', 'man'] as const;
+export type SubjectId = (typeof SUBJECT_IDS)[number];
 
 /** ~2s of speech; must fit the 5s video after the held-surprise beat. */
 export const MAX_LINE_CHARS = 120;
@@ -37,12 +42,21 @@ export function parseBatch(raw: unknown): HookVariant[] {
     if (fields.voice !== undefined && (typeof fields.voice !== 'string' || !fields.voice.trim())) {
       throw new Error(`BATCH_INVALID: ${where}.voice must be a non-empty string when present`);
     }
+    if (
+      fields.subject !== undefined &&
+      !SUBJECT_IDS.includes(fields.subject as (typeof SUBJECT_IDS)[number])
+    ) {
+      throw new Error(
+        `BATCH_INVALID: ${where}.subject must be one of ${SUBJECT_IDS.join(', ')}`,
+      );
+    }
     const variant: HookVariant = {
       id: (fields.id as string).trim(),
       persona: (fields.persona as string).trim(),
       background: (fields.background as string).trim(),
       line: (fields.line as string).trim(),
       ...(typeof fields.voice === 'string' ? { voice: fields.voice.trim() } : {}),
+      ...(fields.subject !== undefined ? { subject: fields.subject as HookVariant['subject'] } : {}),
     };
     if (!ID_PATTERN.test(variant.id)) {
       throw new Error(`BATCH_INVALID: ${where}.id "${variant.id}" is unsafe for a directory name`);

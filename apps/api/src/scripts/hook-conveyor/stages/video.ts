@@ -32,6 +32,7 @@ export async function generateVideo(opts: {
   startFramePath: string;
   startFrameSha256?: string;
   line: string;
+  subject?: 'woman' | 'man';
   outDir: string;
   storagePrefix: string;
   resumeRequestId?: string;
@@ -69,7 +70,7 @@ export async function generateVideo(opts: {
       `${FAL_QUEUE_BASE}/${MODEL}`,
       {
         start_image_url: imageUrl,
-        prompt: videoPrompt(opts.line),
+        prompt: videoPrompt(opts.line, opts.subject),
         duration: String(DURATION_SECONDS),
         generate_audio: true,
       },

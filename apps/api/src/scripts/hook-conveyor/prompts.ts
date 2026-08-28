@@ -43,27 +43,43 @@ export const PURITY_BLOCK = `CRITICAL OUTPUT PURITY (for frame extraction):
 /** The spoken line of the historical H01V01 run; default for the old CLIs. */
 export const ORIGINAL_LINE = 'giiirl… what is that?';
 
+/** Subject pronouns for the fixed prompt blocks; default woman keeps every
+ *  historical prompt byte-identical. */
+const SUBJECTS = {
+  woman: { noun: 'woman', S: 'She', s: 'she', poss: 'her', reflexive: 'herself' },
+  man: { noun: 'man', S: 'He', s: 'he', poss: 'his', reflexive: 'himself' },
+} as const;
+
 export function contactSheetPrompt(variant?: HookVariant): string {
-  const scene = variant
-    ? ORIGINAL_SCENE_PROMPT.replace(
-        PERSONA_PARAGRAPH,
-        // Replacer function: persona text like "$&" must stay literal, not be
-        // interpreted as a String.replace replacement pattern.
-        () =>
-          `A 30-year-old American woman with ${variant.persona} casually films herself in ${variant.background}. Casual outfit, lived-in contemporary setting.`,
-      )
-    : ORIGINAL_SCENE_PROMPT;
-  if (variant && scene === ORIGINAL_SCENE_PROMPT) {
+  if (!variant) return `${ORIGINAL_SCENE_PROMPT}\n\n${PURITY_BLOCK}`;
+  const subj = SUBJECTS[variant.subject ?? 'woman'];
+  const scene = ORIGINAL_SCENE_PROMPT.replace(
+    PERSONA_PARAGRAPH,
+    // Replacer function: persona text like "$&" must stay literal, not be
+    // interpreted as a String.replace replacement pattern.
+    () =>
+      `A 30-year-old American ${subj.noun} with ${variant.persona} casually films ${subj.reflexive} in ${variant.background}. Casual outfit, lived-in contemporary setting.`,
+  ).replace('exact same woman', () => `exact same ${subj.noun}`);
+  if (scene === ORIGINAL_SCENE_PROMPT) {
     throw new Error('PROMPT_ASSEMBLY_FAILED: persona paragraph not found in scene prompt');
   }
-  return `${scene}\n\n${PURITY_BLOCK}`;
+  const purity =
+    subj.noun === 'woman'
+      ? PURITY_BLOCK
+      : PURITY_BLOCK.replace("the woman's", () => `the ${subj.noun}'s`);
+  return `${scene}\n\n${purity}`;
 }
 
-export function videoPrompt(line: string): string {
+/** Choreography (user-directed 2026-08-28): during the surprise beat the
+ *  head STAYS PUT — gaze off into the distance, emotion plays on the face,
+ *  hand on the chest. The whole-head turn to camera is a separate deliberate
+ *  beat right before the line. */
+export function videoPrompt(line: string, subject?: HookVariant['subject']): string {
+  const subj = SUBJECTS[subject ?? 'woman'];
   return [
     'Handheld front-camera selfie at home.',
-    'She looks ahead in surprise, frozen, holding the reaction, hand on her chest.',
-    `Then she turns her face to the camera, brings her open palm to her cheek, and says: "${line}"`,
+    `${subj.S} looks off into the distance in surprise, holding the gaze — ${subj.poss} head stays put while the emotion plays on ${subj.poss} face, hand pressed to ${subj.poss} chest.`,
+    `Then ${subj.s} turns ${subj.poss} whole head to the camera, brings ${subj.poss} open palm to ${subj.poss} cheek, and says: "${line}"`,
     'Subtle realistic motion, stable identity and background.',
   ].join(' ');
 }

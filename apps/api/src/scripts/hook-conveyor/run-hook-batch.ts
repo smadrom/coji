@@ -85,6 +85,7 @@ async function runStage(
       startFramePath: framesManifest.frames.START.path,
       startFrameSha256: framesManifest.frames.START.sha256,
       line: variant.line,
+      subject: variant.subject,
       outDir: dir,
       storagePrefix: `hook-conveyor/${state.id}`,
       resumeRequestId: state.requestIds.video,

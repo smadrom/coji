@@ -39,15 +39,37 @@ describe('contactSheetPrompt', () => {
     expect(prompt).toContain('tattoo reading $&');
     expect(prompt).not.toContain(PERSONA_PARAGRAPH);
   });
+  test('subject "man" swaps the subject noun across scene and purity blocks', () => {
+    const prompt = contactSheetPrompt({
+      id: 'H03V01',
+      persona: 'brown skin, short beard',
+      background: 'home garage gym',
+      line: 'irrelevant here',
+      subject: 'man',
+    });
+    expect(prompt).toContain('A 30-year-old American man with brown skin, short beard');
+    expect(prompt).toContain('exact same man with identical face');
+    expect(prompt).toContain("the man's eye color");
+    expect(prompt).not.toContain('exact same woman');
+  });
 });
 
 describe('videoPrompt', () => {
-  test('is the fixed four-beat recipe with the line verbatim in beat three', () => {
+  test('default (woman): held-gaze choreography with the line verbatim in beat three', () => {
     const prompt = videoPrompt('hey, look at this!');
     expect(prompt).toBe(
       'Handheld front-camera selfie at home. ' +
-        'She looks ahead in surprise, frozen, holding the reaction, hand on her chest. ' +
-        'Then she turns her face to the camera, brings her open palm to her cheek, and says: "hey, look at this!" ' +
+        'She looks off into the distance in surprise, holding the gaze — her head stays put while the emotion plays on her face, hand pressed to her chest. ' +
+        'Then she turns her whole head to the camera, brings her open palm to her cheek, and says: "hey, look at this!" ' +
+        'Subtle realistic motion, stable identity and background.',
+    );
+  });
+  test('man: same choreography with he/his pronouns', () => {
+    const prompt = videoPrompt('hey, look at this!', 'man');
+    expect(prompt).toBe(
+      'Handheld front-camera selfie at home. ' +
+        'He looks off into the distance in surprise, holding the gaze — his head stays put while the emotion plays on his face, hand pressed to his chest. ' +
+        'Then he turns his whole head to the camera, brings his open palm to his cheek, and says: "hey, look at this!" ' +
         'Subtle realistic motion, stable identity and background.',
     );
   });
