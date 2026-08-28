@@ -23,11 +23,11 @@ These are START and END frames from the same handheld front-camera smartphone vi
 
 ${PERSONA_PARAGRAPH}
 
-LEFT / START: strong spontaneous surprise, wide eyes, open mouth, one hand instinctively on her chest, looking slightly away from camera.
+LEFT / START: strong spontaneous surprise, wide eyes, open mouth, one hand instinctively on her chest, her face and eyes turned off to her LEFT, toward the open floor space.
 
-RIGHT / END: exact same woman with identical face, hairstyle and eye color (same iris shade in both frames), same clothes and same room a few seconds later, now turning toward the phone with sincere curiosity: brows slightly lifted, eyes engaged, the open palm of one hand pressed flat against her cheek and jawline with fingers held together pointing up along the cheek, mouth fully visible. No peace sign, no V sign, no spread fingers, no waving.
+RIGHT / END: exact same woman with identical face, hairstyle and eye color (same iris shade in both frames), same clothes and same room a few seconds later, now turning toward the phone FROM THAT SAME LEFT SIDE with sincere curiosity: brows slightly lifted, eyes engaged, one hand raised loosely at chest level with relaxed fingers, mouth fully visible. No peace sign, no V sign, no spread fingers, no waving, no hand touching the face. The subject's body, shoulders and gaze direction must be consistent between the panels — she turns only her head, never flips or mirrors to the opposite side.
 
-The smartphone naturally moves between frames: slightly different position, tilt, framing and background parallax. The environment and objects remain consistent. It must feel like two frames extracted from one continuous handheld recording.
+The two photos are taken from the exact same camera position and angle: the background layout, furniture and lighting are identical and NOT mirrored between the panels. Only the subject's pose and expression change. It must feel like two frames extracted from one continuous handheld recording, a few seconds apart.
 
 Authentic casual UGC smartphone quality: front-facing wide-angle camera, ordinary available indoor/daylight lighting, slightly imperfect exposure and white balance, natural skin texture, mild smartphone sharpening/compression. No cinematic lighting, no studio photography, no professional color grading.
 
@@ -53,7 +53,7 @@ const SUBJECTS = {
 export function contactSheetPrompt(variant?: HookVariant): string {
   if (!variant) return `${ORIGINAL_SCENE_PROMPT}\n\n${PURITY_BLOCK}`;
   const subj = SUBJECTS[variant.subject ?? 'woman'];
-  const scene = ORIGINAL_SCENE_PROMPT.replace(
+  let scene = ORIGINAL_SCENE_PROMPT.replace(
     PERSONA_PARAGRAPH,
     // Replacer function: persona text like "$&" must stay literal, not be
     // interpreted as a String.replace replacement pattern.
@@ -63,6 +63,10 @@ export function contactSheetPrompt(variant?: HookVariant): string {
   if (scene === ORIGINAL_SCENE_PROMPT) {
     throw new Error('PROMPT_ASSEMBLY_FAILED: persona paragraph not found in scene prompt');
   }
+  if (subj.noun !== 'woman') {
+    // Pronoun swap for the fixed choreography lines (her chest, her LEFT, she turns).
+    scene = scene.replace(/\bher\b/g, () => subj.poss).replace(/\bshe\b/g, () => subj.s);
+  }
   const purity =
     subj.noun === 'woman'
       ? PURITY_BLOCK
@@ -71,16 +75,16 @@ export function contactSheetPrompt(variant?: HookVariant): string {
 }
 
 /** Choreography (user-directed 2026-08-28): the surprise beat is a FROZEN
- *  stare at one off-camera point — eyes wide and still (no darting, no
- *  scanning). Physical engagement comes from the body: a slight lean-in and
- *  a small squint, head and eyes staying fixed. The whole-head turn to
- *  camera is a separate deliberate beat right before the line. */
+ *  stare at one off-camera point — eyes wide and still (no darting), with a
+ *  slight lean-in for physical engagement (no theatrical squint). The
+ *  whole-head turn to camera is a separate beat; the speaking gesture is a
+ *  loose hand at chest level, never pressed to the face. */
 export function videoPrompt(line: string, subject?: HookVariant['subject']): string {
   const subj = SUBJECTS[subject ?? 'woman'];
   return [
     'Handheld front-camera selfie at home.',
-    `${subj.S} stares at one point off to the side in surprise — eyes wide and still, emotion playing on ${subj.poss} face, hand pressed to ${subj.poss} chest. ${subj.S} leans in slightly toward it and squints a little, without turning ${subj.poss} head or moving ${subj.poss} eyes around.`,
-    `Then ${subj.s} turns ${subj.poss} whole head to the camera, brings ${subj.poss} open palm to ${subj.poss} cheek, and says: "${line}"`,
+    `${subj.S} stares at one point off to the side in surprise — eyes wide and still, emotion playing on ${subj.poss} face, hand pressed to ${subj.poss} chest. ${subj.S} leans in slightly toward it, eyes still locked on the same point.`,
+    `Then ${subj.s} turns ${subj.poss} whole head to the camera, raises one hand loosely at chest level, and says: "${line}"`,
     'Subtle realistic motion, stable identity and background.',
   ].join(' ');
 }
