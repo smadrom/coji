@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { initialState, loadState, nextAction, saveState } from './state.ts';
+import { initialState, loadState, nextAction, saveState, type StageName } from './state.ts';
 
 let dir = '';
 afterEach(async () => {
@@ -36,6 +36,10 @@ describe('nextAction', () => {
     expect(nextAction({ ...initialState('H02V01'), stage: 'done' as const })).toEqual({
       type: 'done',
     });
+  });
+  test('an unknown (hand-corrupted) stage fails loud', () => {
+    const s = { ...initialState('H02V01'), stage: 'bogus' as StageName };
+    expect(() => nextAction(s)).toThrow('STATE_INVALID: unknown stage');
   });
 });
 

@@ -15,7 +15,8 @@ import { buildRevoiceAudio } from './stages/revoice-audio.ts';
 import { generateVideo } from './stages/video.ts';
 import { loadEnvChain, safeDiagnostic } from './util.ts';
 
-const ROOT = resolve(import.meta.dir, '../../../..');
+// This file sits one level deeper than the old CLIs: five levels up, not four.
+const ROOT = resolve(import.meta.dir, '../../../../..');
 /** Quoted cost per paid stage, used by --dry-run and --max-spend. */
 const QUOTED_COST_USD = { frames: 0.14, video: 0.84, revoice: 0.02 } as const;
 
@@ -31,7 +32,14 @@ interface Args {
 function parseArgs(argv: string[]): Args {
   const get = (flag: string): string | null => {
     const i = argv.indexOf(flag);
-    return i >= 0 ? (argv[i + 1] ?? null) : null;
+    if (i < 0) return null;
+    const value = argv[i + 1];
+    // Fail loud: a missing value (or the next flag swallowed as one) must not
+    // silently degrade — a trailing --max-spend would otherwise uncap the run.
+    if (value === undefined || value.startsWith('--')) {
+      throw new Error(`USAGE: ${flag} needs a value`);
+    }
+    return value;
   };
   const batch = get('--batch');
   if (!batch) throw new Error('USAGE: --batch <hooks-batch.json> [--dry-run] [--max-spend N] [--accept|--reject <id> [--note "..."]]');
@@ -40,12 +48,15 @@ function parseArgs(argv: string[]): Args {
   if (maxSpend !== null && (!Number.isFinite(maxSpend) || maxSpend <= 0)) {
     throw new Error('USAGE: --max-spend must be a positive number');
   }
+  const accept = get('--accept');
+  const reject = get('--reject');
+  if (accept && reject) throw new Error('USAGE: --accept and --reject are mutually exclusive');
   return {
     batch,
     dryRun: argv.includes('--dry-run'),
     maxSpend,
-    accept: get('--accept'),
-    reject: get('--reject'),
+    accept,
+    reject,
     note: get('--note'),
   };
 }
@@ -76,6 +87,10 @@ async function runStage(
       outDir: dir,
       variant: { id: state.id, ...variant },
       fromRaw: state.artifacts.framesRaw,
+      onRawWritten: async (p) => {
+        state.artifacts.framesRaw = p;
+        await persist();
+      },
     });
     if (!result) throw new Error('frames stage returned null outside dry-run');
     state.artifacts.framesRaw = result.rawPath;
@@ -140,6 +155,8 @@ async function main(): Promise<void> {
       JSON.stringify(
         {
           dryRun: true,
+          // Visible ROOT regression guard: must be <repo>/output/hooks, never apps/output/hooks.
+          outputRoot: resolve(ROOT, 'output/hooks'),
           variants: variants.map((v) => v.id),
           quotedPerVariantUsd: perVariant,
           quotedTotalUsd: Number((perVariant * variants.length).toFixed(2)),

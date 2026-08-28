@@ -41,10 +41,13 @@ export function parseBatch(raw: unknown): HookVariant[] {
     if (!ID_PATTERN.test(variant.id)) {
       throw new Error(`BATCH_INVALID: ${where}.id "${variant.id}" is unsafe for a directory name`);
     }
-    if (seen.has(variant.id)) {
+    // Case-insensitive: ids become directory names, and Windows/macOS
+    // filesystems collide H02V01 with h02v01 (shared state.json, double-spend).
+    const key = variant.id.toLowerCase();
+    if (seen.has(key)) {
       throw new Error(`BATCH_INVALID: duplicate id "${variant.id}"`);
     }
-    seen.add(variant.id);
+    seen.add(key);
     if (variant.line.length > MAX_LINE_CHARS) {
       throw new Error(
         `BATCH_INVALID: ${where}.line is ${variant.line.length} chars (max ${MAX_LINE_CHARS}; must fit the 5s video)`,

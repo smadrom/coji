@@ -29,6 +29,16 @@ describe('contactSheetPrompt', () => {
     expect(prompt).toContain('identical face, hairstyle and eye color');
     expect(prompt.endsWith(PURITY_BLOCK)).toBe(true);
   });
+  test('a persona containing "$&" is inserted literally, not as a replace pattern', () => {
+    const prompt = contactSheetPrompt({
+      id: 'H02V01',
+      persona: 'green eyes, tattoo reading $&',
+      background: 'cozy kitchen',
+      line: 'irrelevant here',
+    });
+    expect(prompt).toContain('tattoo reading $&');
+    expect(prompt).not.toContain(PERSONA_PARAGRAPH);
+  });
 });
 
 describe('videoPrompt', () => {

@@ -96,7 +96,9 @@ export async function falWaitCompletion(
       throw new Error(`fal request ${requestId} failed: ${safeDiagnostic(JSON.stringify(status))}`);
     }
     if (Date.now() >= deadline) {
-      throw new Error(`fal timeout for ${requestId}; rerun the same variant to resume for free`);
+      throw new Error(
+        `fal timeout for ${requestId}; rerun the same command to resume for free (requestId is persisted)`,
+      );
     }
     await Bun.sleep(5_000);
   }

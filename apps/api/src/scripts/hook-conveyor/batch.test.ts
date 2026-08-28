@@ -25,6 +25,11 @@ describe('parseBatch', () => {
     expect(() => parseBatch([{ ...valid, id: '../evil' }])).toThrow('BATCH_INVALID');
     expect(() => parseBatch([valid, valid])).toThrow('BATCH_INVALID');
   });
+  test('rejects ids that differ only by case (Windows directory collision)', () => {
+    expect(() => parseBatch([valid, { ...valid, id: valid.id.toLowerCase() }])).toThrow(
+      'BATCH_INVALID',
+    );
+  });
   test('rejects a line that cannot fit the 5s video tail', () => {
     expect(() => parseBatch([{ ...valid, line: 'x'.repeat(MAX_LINE_CHARS + 1) }])).toThrow(
       'BATCH_INVALID',

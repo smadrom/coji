@@ -62,6 +62,9 @@ export function nextAction(state: VariantState): Action {
       return { type: 'run', stage: 'revoice' };
     case 'done':
       return { type: 'done' };
+    default:
+      // Unreachable for typed states; guards a hand-corrupted state.json.
+      throw new Error(`STATE_INVALID: unknown stage "${state.stage as string}"`);
   }
 }
 

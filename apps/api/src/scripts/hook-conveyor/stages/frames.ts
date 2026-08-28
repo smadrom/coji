@@ -3,7 +3,7 @@
  *  post-processing; fromRaw re-crops an existing raw for free. */
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { Jimp } from 'jimp';
 import {
   type ExtractedPanels,
@@ -86,6 +86,9 @@ export async function generateFrames(opts: {
   variant?: HookVariant;
   dryRun?: boolean;
   fromRaw?: string;
+  /** Fired right after the paid raw is written, before crop — lets the caller
+   *  persist the raw path so a crop crash re-crops for free instead of re-paying. */
+  onRawWritten?: (rawPath: string) => Promise<void>;
 }): Promise<FramesResult | null> {
   const outDir = resolve(opts.outDir);
   const prompt = contactSheetPrompt(opts.variant);
@@ -167,6 +170,9 @@ export async function generateFrames(opts: {
         `${JSON.stringify({ ...payload, requestId: scalarString(payload.id) || scalarString(headerRequestId) }, null, 2)}\n`,
       ),
     ]);
+    // Let the orchestrator persist framesRaw NOW, so a crop crash below
+    // re-crops this raw for free on the next run instead of re-paying.
+    await opts.onRawWritten?.(rawPath);
   }
 
   const rawBytes = new Uint8Array(await readFile(rawPath));

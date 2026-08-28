@@ -47,7 +47,10 @@ export function contactSheetPrompt(variant?: HookVariant): string {
   const scene = variant
     ? ORIGINAL_SCENE_PROMPT.replace(
         PERSONA_PARAGRAPH,
-        `A 30-year-old American woman with ${variant.persona} casually films herself in ${variant.background}. Casual outfit, lived-in contemporary setting.`,
+        // Replacer function: persona text like "$&" must stay literal, not be
+        // interpreted as a String.replace replacement pattern.
+        () =>
+          `A 30-year-old American woman with ${variant.persona} casually films herself in ${variant.background}. Casual outfit, lived-in contemporary setting.`,
       )
     : ORIGINAL_SCENE_PROMPT;
   if (variant && scene === ORIGINAL_SCENE_PROMPT) {

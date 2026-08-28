@@ -3,8 +3,8 @@
 The 2026-08-27 one-off scripts (contact-sheet pair → Kling video → Matilda
 re-voice) turned into a resumable batch conveyor. One batch JSON in, one
 `final.mp4` per accepted variant out, with a human gate between frames and
-video so no animation money is spent on bad frames. Landed on `main` as
-`da26fc4..21b7001`.
+video so no animation money is spent on bad frames. Landed on `main`
+(2026-08-28).
 
 Spec: `docs/superpowers/specs/2026-08-28-hook-conveyor-design.md`
 Plan: `docs/superpowers/plans/2026-08-28-hook-conveyor.md`
@@ -51,18 +51,26 @@ chars) into the 5s video after the held-surprise beat.
 
 ## Commands
 
+All commands run **from the repo root** (`--batch` resolves against the CWD,
+and the batch files live at the root).
+
 ```bash
 # dry-run: quotes the batch, zero paid calls
-bun run --cwd apps/api hooks:batch --batch hooks-batch.json --dry-run
+bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json --dry-run
 
 # run with a hard budget (stops before a stage whose quote would exceed it)
-bun run --cwd apps/api hooks:batch --batch hooks-batch.json --max-spend 10
+bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json --max-spend 10
 
 # human gate: after eyeballing the review collage printed in pendingGates
 #   output/hooks/<id>/review_START-left_END-right_1440x1280.png
-bun run --cwd apps/api hooks:batch --batch hooks-batch.json --accept H02V01 --note "frames ok"
-bun run --cwd apps/api hooks:batch --batch hooks-batch.json --reject H02V01 --note "eye drift"
+bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json --accept H02V01 --note "frames ok"
+bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json --reject H02V01 --note "eye drift"
 ```
+
+The dry-run output includes an `outputRoot` field — sanity-check it ends in
+`output/hooks` at the **repo root** (if it shows `apps/output/hooks`, the
+orchestrator's ROOT resolution regressed and outputs/env would land in the
+wrong tree).
 
 Accepted variants proceed to video on the next run invocation; rejected ones
 stop at the gate. A plain re-run of the same command resumes everything —
@@ -101,10 +109,10 @@ Single-variant batch, hard cap, accept only after looking at the collage:
 
 ```bash
 # batch file with ONE variant
-bun run --cwd apps/api hooks:batch --batch hooks-batch.json --dry-run   # expect quotedTotalUsd ≈ 1.0
-bun run --cwd apps/api hooks:batch --batch hooks-batch.json --max-spend 1.2
+bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json --dry-run   # expect quotedTotalUsd ≈ 1.0
+bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json --max-spend 1.2
 # eyeball output/hooks/<id>/review_START-left_END-right_1440x1280.png, then:
-bun run --cwd apps/api hooks:batch --batch hooks-batch.json --accept <id>
-bun run --cwd apps/api hooks:batch --batch hooks-batch.json --max-spend 1.2
+bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json --accept <id>
+bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json --max-spend 1.2
 # expect output/hooks/<id>/final.mp4 and batchSpendUsd ≈ 1.0
 ```
