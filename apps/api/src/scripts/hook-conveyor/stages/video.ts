@@ -1,0 +1,101 @@
+/** Stage 3: Kling v3 Pro i2v with native audio (the model speaks the line
+ *  with its own timing). One paid fal call: 5s x $0.168 = $0.84. */
+import { readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { Jimp } from 'jimp';
+import { S3StorageProvider } from '../../../providers/s3.ts';
+import { videoPrompt } from '../prompts.ts';
+import {
+  FAL_QUEUE_BASE,
+  falAppBase,
+  falRequest,
+  falWaitCompletion,
+  required,
+  sha256,
+} from '../util.ts';
+
+const MODEL = 'fal-ai/kling-video/v3/pro/image-to-video';
+const PRICE_USD_PER_SECOND_AUDIO_ON = 0.168;
+const DURATION_SECONDS = 5;
+const FRAME_WIDTH = 720;
+const FRAME_HEIGHT = 1280;
+
+export interface VideoResult {
+  videoPath: string;
+  videoSha256: string;
+  quotedCostUsd: number;
+}
+
+export async function generateVideo(opts: {
+  startFramePath: string;
+  startFrameSha256?: string;
+  line: string;
+  outDir: string;
+  storagePrefix: string;
+  resumeRequestId?: string;
+  onRequestId?: (id: string) => Promise<void>;
+}): Promise<VideoResult> {
+  const frameBytes = new Uint8Array(await readFile(opts.startFramePath));
+  const frameHash = sha256(frameBytes);
+  if (opts.startFrameSha256 && opts.startFrameSha256 !== frameHash) {
+    throw new Error('START frame does not match the gate-accepted manifest hash');
+  }
+  const frame = await Jimp.read(Buffer.from(frameBytes));
+  if (frame.bitmap.width !== FRAME_WIDTH || frame.bitmap.height !== FRAME_HEIGHT) {
+    throw new Error(`START frame must be ${FRAME_WIDTH}x${FRAME_HEIGHT}`);
+  }
+
+  const apiKey = required('FAL_KEY');
+  const storage = new S3StorageProvider({
+    bucket: required('S3_BUCKET'),
+    region: process.env.S3_REGION || 'auto',
+    endpoint: required('S3_ENDPOINT'),
+    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+    accessKeyId: required('S3_ACCESS_KEY_ID'),
+    secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
+    signedUrlTtlSeconds: Number(process.env.STORAGE_SIGNED_URL_TTL_SECONDS || 1800),
+  });
+  const frameKey = `${opts.storagePrefix}/START_720x1280.png`;
+  await storage.put(frameKey, frameBytes, 'image/png');
+
+  let requestId = opts.resumeRequestId;
+  if (!requestId) {
+    const imageUrl = await storage.getSignedUrl(frameKey, 1800);
+    const submitted = await falRequest<{ request_id?: unknown }>(
+      apiKey,
+      'POST',
+      `${FAL_QUEUE_BASE}/${MODEL}`,
+      {
+        start_image_url: imageUrl,
+        prompt: videoPrompt(opts.line),
+        duration: String(DURATION_SECONDS),
+        generate_audio: true,
+      },
+    );
+    if (typeof submitted.request_id !== 'string' || !submitted.request_id) {
+      throw new Error('fal returned no request_id');
+    }
+    requestId = submitted.request_id;
+    await opts.onRequestId?.(requestId); // persist BEFORE polling: retry is free
+  }
+
+  await falWaitCompletion(apiKey, MODEL, requestId);
+  const result = await falRequest<{ video?: { url?: unknown } }>(
+    apiKey,
+    'GET',
+    `${FAL_QUEUE_BASE}/${falAppBase(MODEL)}/requests/${requestId}`,
+  );
+  const videoUrl = typeof result.video?.url === 'string' ? result.video.url : null;
+  if (!videoUrl) throw new Error('fal result has no video.url');
+  const videoResponse = await fetch(videoUrl);
+  if (!videoResponse.ok) throw new Error(`video download returned ${videoResponse.status}`);
+  const videoBytes = new Uint8Array(await videoResponse.arrayBuffer());
+  const outDir = resolve(opts.outDir);
+  const videoPath = join(outDir, 'hook_v3pro_source.mp4');
+  await writeFile(videoPath, videoBytes);
+  return {
+    videoPath,
+    videoSha256: sha256(videoBytes),
+    quotedCostUsd: Number((DURATION_SECONDS * PRICE_USD_PER_SECOND_AUDIO_ON).toFixed(4)),
+  };
+}

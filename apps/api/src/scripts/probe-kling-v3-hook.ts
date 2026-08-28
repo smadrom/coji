@@ -9,110 +9,26 @@
  *   bun apps/api/src/scripts/probe-kling-v3-hook.ts
  * Resume: H01_V3_OUTPUT_DIR=<run dir> bun ... (reuses manifest requestId)
  */
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { Jimp } from 'jimp';
-import { S3StorageProvider } from '../providers/s3.ts';
+import { ORIGINAL_LINE, videoPrompt } from './hook-conveyor/prompts.ts';
+import { generateVideo } from './hook-conveyor/stages/video.ts';
+import { loadEnvChain, safeDiagnostic, sha256 } from './hook-conveyor/util.ts';
 
 const ROOT = resolve(import.meta.dir, '../../../..');
 const MODEL = 'fal-ai/kling-video/v3/pro/image-to-video';
 const PRICE_USD_PER_SECOND_AUDIO_ON = 0.168;
 const DURATION_SECONDS = 5;
-const WIDTH = 720;
-const HEIGHT = 1280;
 const ACCEPTED_PAIR_RUN = resolve(ROOT, 'output/contact-sheet-pair-gemini3-run-20260827-110429');
-const FAL_QUEUE_BASE = 'https://queue.fal.run';
-
-const PROMPT = [
-  'Handheld front-camera selfie at home.',
-  'She looks ahead in surprise, frozen, holding the reaction, hand on her chest.',
-  'Then she turns her face to the camera, brings her open palm to her cheek, and says: "giiirl… what is that?"',
-  'Subtle realistic motion, stable identity and background.',
-].join(' ');
 
 interface PairManifest {
   frames: { START: { path: string; sha256: string } };
   visualGate: { inspected: boolean; accepted: boolean | null };
 }
 
-interface FalSubmitResponse {
-  request_id?: unknown;
-}
-
-interface FalStatusResponse {
-  status?: unknown;
-}
-
-interface FalVideoResult {
-  video?: { url?: unknown };
-}
-
-function sha256(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-async function loadEnvFile(path: string, override = false): Promise<void> {
-  if (!existsSync(path)) return;
-  const source = await Bun.file(path).text();
-  for (const rawLine of source.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-    if (!match) continue;
-    const [, name, rawValue] = match;
-    if (!override && process.env[name!] !== undefined) continue;
-    let value = rawValue!.trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    process.env[name!] = value;
-  }
-}
-
-function required(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is required`);
-  return value;
-}
-
-function safeDiagnostic(value: unknown): string {
-  const raw = value instanceof Error ? value.message : String(value);
-  return raw.replace(/Key [A-Za-z0-9:_-]+/g, '[REDACTED]').slice(0, 1_000);
-}
-
-/** fal status/result live under the app base (first two model path segments). */
-function falAppBase(model: string): string {
-  return model.split('/').slice(0, 2).join('/');
-}
-
-async function falRequest<T>(
-  apiKey: string,
-  method: string,
-  url: string,
-  body?: unknown,
-): Promise<T> {
-  const response = await fetch(url, {
-    method,
-    headers: {
-      Authorization: `Key ${apiKey}`,
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`fal HTTP ${response.status}: ${safeDiagnostic(text)}`);
-  return JSON.parse(text) as T;
-}
-
 async function main(): Promise<void> {
-  await loadEnvFile(join(ROOT, '.env.local'));
-  await loadEnvFile(join(ROOT, 'apps/api/.env'));
-  await loadEnvFile(join(ROOT, 'apps/api/.env.local'), true);
+  await loadEnvChain(ROOT);
 
   const pairManifestPath = join(ACCEPTED_PAIR_RUN, 'manifest.json');
   if (!existsSync(pairManifestPath)) throw new Error(`Missing ${pairManifestPath}`);
@@ -121,14 +37,9 @@ async function main(): Promise<void> {
     throw new Error('Contact-sheet pair visual gate is not accepted');
   }
   const framePath = pairManifest.frames.START.path;
-  const frameBytes = new Uint8Array(await readFile(framePath));
-  const frameHash = sha256(frameBytes);
+  const frameHash = sha256(new Uint8Array(await readFile(framePath)));
   if (frameHash !== pairManifest.frames.START.sha256) {
     throw new Error('START frame does not match the accepted pair manifest');
-  }
-  const frame = await Jimp.read(Buffer.from(frameBytes));
-  if (frame.bitmap.width !== WIDTH || frame.bitmap.height !== HEIGHT) {
-    throw new Error(`START frame must be ${WIDTH}x${HEIGHT}`);
   }
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, '').slice(0, 15);
@@ -164,7 +75,7 @@ async function main(): Promise<void> {
         generateAudio: true,
         priceUsdPerSecond: PRICE_USD_PER_SECOND_AUDIO_ON,
         quotedCostUsd: Number((DURATION_SECONDS * PRICE_USD_PER_SECOND_AUDIO_ON).toFixed(4)),
-        prompt: PROMPT,
+        prompt: videoPrompt(ORIGINAL_LINE),
       },
     };
   }
@@ -176,78 +87,35 @@ async function main(): Promise<void> {
 
   const generation = manifest.generation as Record<string, unknown>;
   try {
-    const apiKey = required('FAL_KEY');
-    const storage = new S3StorageProvider({
-      bucket: required('S3_BUCKET'),
-      region: process.env.S3_REGION || 'auto',
-      endpoint: required('S3_ENDPOINT'),
-      forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
-      accessKeyId: required('S3_ACCESS_KEY_ID'),
-      secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
-      signedUrlTtlSeconds: Number(process.env.STORAGE_SIGNED_URL_TTL_SECONDS || 1800),
-    });
-    const frameKey = `h01/${runId}/START_720x1280.png`;
-    await storage.put(frameKey, frameBytes, 'image/png');
-    (manifest.inputs as Record<string, unknown>).frameStorageKey = frameKey;
-
-    let requestId =
+    (manifest.inputs as Record<string, unknown>).frameStorageKey =
+      `h01/${runId}/START_720x1280.png`;
+    const resumeRequestId =
       typeof generation.requestId === 'string' ? (generation.requestId as string) : undefined;
-    if (!requestId) {
-      const imageUrl = await storage.getSignedUrl(frameKey, 1800);
-      const submitted = await falRequest<FalSubmitResponse>(
-        apiKey,
-        'POST',
-        `${FAL_QUEUE_BASE}/${MODEL}`,
-        {
-          start_image_url: imageUrl,
-          prompt: PROMPT,
-          duration: String(DURATION_SECONDS),
-          generate_audio: true,
-        },
-      );
-      if (typeof submitted.request_id !== 'string' || !submitted.request_id) {
-        throw new Error('fal returned no request_id');
-      }
-      requestId = submitted.request_id;
-      generation.requestId = requestId;
-      generation.submittedAt = new Date().toISOString();
-      manifest.status = 'submitted';
-      await persist();
-      console.log(`[fal] submitted request_id=${requestId}`);
-    } else {
-      console.log(`[fal] resuming request_id=${requestId}`);
+    if (resumeRequestId) {
+      console.log(`[fal] resuming request_id=${resumeRequestId}`);
     }
-
-    const deadline = Date.now() + 15 * 60_000;
-    for (;;) {
-      const status = await falRequest<FalStatusResponse>(
-        apiKey,
-        'GET',
-        `${FAL_QUEUE_BASE}/${falAppBase(MODEL)}/requests/${requestId}/status`,
-      );
-      if (status.status === 'COMPLETED') break;
-      if (Date.now() >= deadline) {
-        throw new Error(`fal timeout for ${requestId}; rerun with H01_V3_OUTPUT_DIR=${outDir}`);
-      }
-      await Bun.sleep(5_000);
-    }
-    const result = await falRequest<FalVideoResult>(
-      apiKey,
-      'GET',
-      `${FAL_QUEUE_BASE}/${falAppBase(MODEL)}/requests/${requestId}`,
-    );
-    const videoUrl = typeof result.video?.url === 'string' ? result.video.url : null;
-    if (!videoUrl) throw new Error('fal result has no video.url');
-    const videoResponse = await fetch(videoUrl);
-    if (!videoResponse.ok) throw new Error(`video download returned ${videoResponse.status}`);
+    const result = await generateVideo({
+      startFramePath: framePath,
+      startFrameSha256: frameHash,
+      line: ORIGINAL_LINE,
+      outDir,
+      storagePrefix: `h01/${runId}`,
+      resumeRequestId,
+      onRequestId: async (id) => {
+        generation.requestId = id;
+        generation.submittedAt = new Date().toISOString();
+        manifest.status = 'submitted';
+        await persist();
+        console.log(`[fal] submitted request_id=${id}`);
+      },
+    });
     const videoPath = join(outDir, 'H01V01_hook_v3pro_source.mp4');
-    const videoBytes = new Uint8Array(await videoResponse.arrayBuffer());
-    await writeFile(videoPath, videoBytes);
+    await rename(result.videoPath, videoPath);
 
     Object.assign(generation, {
       completedAt: new Date().toISOString(),
       videoPath,
-      videoSha256: sha256(videoBytes),
+      videoSha256: result.videoSha256,
     });
     manifest.status = 'completed';
     await persist();
