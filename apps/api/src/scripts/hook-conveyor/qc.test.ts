@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  MIN_SPEECH_ONSET_SEC,
-  lineMatches,
-  normalizeSpeech,
-  parseSpeechOnsetSec,
-} from './stages/qc.ts';
+import { lineMatches, normalizeSpeech, parseSpeechOnsetSec } from './stages/qc.ts';
 
 describe('parseSpeechOnsetSec', () => {
   test('reads the first silence_end as speech onset', () => {
@@ -43,12 +38,5 @@ describe('lineMatches', () => {
   });
   test('rejects missing words', () => {
     expect(lineMatches('what is that?', line)).toBe(false);
-  });
-});
-
-describe('timing rule', () => {
-  test('take1 defect (speech at ~1s) fails, take3 pass (2.48s) passes', () => {
-    expect(1.0 < MIN_SPEECH_ONSET_SEC).toBe(true);
-    expect(2.48 < MIN_SPEECH_ONSET_SEC).toBe(false);
   });
 });

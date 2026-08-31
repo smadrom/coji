@@ -126,10 +126,11 @@ async function runStage(
     state.artifacts.video = result.videoPath;
     state.spendUsd += result.quotedCostUsd;
 
-    // Automated QC (user decision 2026-08-31): verify the take instead of
-    // trusting the generative lottery — TIMING (no speech before shot 2)
-    // + TEXT (transcript must equal the line). A defect stays in its take<N>/
-    // and the stage re-rolls, bounded by MAX_VIDEO_TAKES and --max-spend.
+    // Automated QC (user decision 2026-08-31): TEXT only — transcript must
+    // equal the line (timing gate removed: silencedetect confuses breath with
+    // speech; full review via neural net later). A defect stays in its
+    // take<N>/ and the stage re-rolls, bounded by MAX_QC_FAILURES and
+    // --max-spend.
     const qc = await qcVideo({
       videoPath: result.videoPath,
       outDir: takeDir,

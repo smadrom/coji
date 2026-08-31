@@ -1,24 +1,21 @@
 /** Stage 3.5: automated QC of a generated take (user decision 2026-08-31).
- *  Generative timing/text is a lottery — so the conveyor verifies instead of
- *  trusting. Two cheap checks on the Kling native track:
+ *  ONE enforced check, the only one proven accurate: TEXT — the track is
+ *  transcribed (Gemini via OpenRouter, ~$0.002) and must equal the expected
+ *  line after normalization. Catches Kling's spelling drift ("G girl, what
+ *  is that?", "But are you seeing this?").
  *
- *  1. TIMING: speech onset (silencedetect) must be >= MIN_SPEECH_ONSET_SEC.
- *     The line lives in shot 2 (starts at ~2s); earlier speech = defect
- *     ("she says it BEFORE the turn" — take1 of H02V02).
- *  2. TEXT: the track is transcribed (Gemini via OpenRouter, ~$0.001) and
- *     must equal the expected line after normalization. Catches Kling's
- *     spelling drift ("G girl, what is that?", "But are you seeing this?").
- *
- *  A failed take is a defect: the orchestrator archives it under take<N>/
- *  and re-rolls the video stage, bounded by MAX attempts and --max-spend. */
+ *  NO timing gate: silencedetect cannot tell breath from speech (the
+ *  2026-08-28 lesson #2 trap — H06V01 take6 was falsely rejected on a gasp
+ *  while the real line sat correctly after the turn). Speech onset is still
+ *  measured and stored in the verdict as INFORMATION, never as a reject
+ *  reason. Full visual/timing review = a separate neural-net pass, later
+ *  (user decision 2026-08-31). */
 import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { resolveFfmpegPath } from '../../../providers/ffmpeg-bin.ts';
 import { required } from '../util.ts';
 
-/** Shot 1 is 2s; allow a small margin for early ambience vs real speech. */
-export const MIN_SPEECH_ONSET_SEC = 1.7;
 export const QC_COST_USD = 0.002;
 const TRANSCRIBE_MODEL = 'google/gemini-2.5-flash';
 
@@ -134,10 +131,7 @@ export async function qcVideo(opts: {
   const reasons: string[] = [];
   if (onset === null) {
     reasons.push('no speech detected at all');
-  } else if (onset < MIN_SPEECH_ONSET_SEC) {
-    reasons.push(`speech starts at ${onset.toFixed(2)}s, before the turn (< ${MIN_SPEECH_ONSET_SEC}s)`);
-  }
-  if (onset !== null && !lineMatches(transcript, opts.expectedLine)) {
+  } else if (!lineMatches(transcript, opts.expectedLine)) {
     reasons.push(`transcript "${transcript}" != expected "${opts.expectedLine}"`);
   }
 
