@@ -1,5 +1,12 @@
 # Hook conveyor — batch pipeline (2026-08-28, rev 2)
 
+> **Rev 3 (2026-08-31):** QC gate after video (speech timing + transcript vs
+> line) with auto re-roll into take<N>/, cfg_scale 0.8, videoPrompt rolled
+> back to the fcfd632 wording, multi_prompt proven incompatible with
+> end_image_url. Details: `2026-08-31-hook-conveyor-qc-gate.md`.
+> The pipeline shape below is otherwise unchanged; "no gates" now means
+> no HUMAN gates — QC is a machine check, not a review step.
+
 The 2026-08-27 one-off scripts (contact-sheet pair → Kling video → re-voice)
 turned into a resumable batch conveyor. One batch JSON in, one `final.mp4`
 per variant out — **fully automatic, no human gates**. Rev 2 (same day, user
