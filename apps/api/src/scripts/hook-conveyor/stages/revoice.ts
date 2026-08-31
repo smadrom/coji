@@ -19,6 +19,8 @@ const STS_VOICE_SETTINGS = {
   use_speaker_boost: true,
 } as const;
 
+export type StsVoiceSettings = typeof STS_VOICE_SETTINGS;
+
 /** Matilda — the default voice only; override per variant via batch `voice`. */
 export const DEFAULT_VOICE_ID = 'XrExE9yKIg1WjnnlVkGX';
 export const QUOTED_REVOLICE_COST_USD = 0.01;
@@ -39,9 +41,13 @@ export async function stsRevoice(opts: {
   videoPath: string;
   voiceId?: string;
   outDir: string;
+  /** Override ElevenLabs voice_settings (e.g. style>0 for more expression
+   *  on flat sources like H3 native voice, 2026-08-31). */
+  voiceSettings?: StsVoiceSettings;
 }): Promise<RevoiceResult> {
   const apiKey = required('ELEVENLABS_API_KEY');
   const voiceId = opts.voiceId ?? DEFAULT_VOICE_ID;
+  const voiceSettings = opts.voiceSettings ?? STS_VOICE_SETTINGS;
   const outDir = resolve(opts.outDir);
 
   const sourceAudioPath = join(outDir, 'source_audio.wav');
@@ -56,7 +62,7 @@ export async function stsRevoice(opts: {
   const form = new FormData();
   form.append('audio', new Blob([sourceAudioBytes], { type: 'audio/wav' }), 'source_audio.wav');
   form.append('model_id', STS_MODEL);
-  form.append('voice_settings', JSON.stringify(STS_VOICE_SETTINGS));
+  form.append('voice_settings', JSON.stringify(voiceSettings));
   const response = await fetch(
     `${API_BASE}/speech-to-speech/${voiceId}?output_format=mp3_44100_128`,
     { method: 'POST', headers: { 'xi-api-key': apiKey }, body: form },

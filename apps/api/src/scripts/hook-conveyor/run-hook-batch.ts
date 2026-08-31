@@ -24,9 +24,10 @@ const ROOT = resolve(import.meta.dir, '../../../../..');
 function quotedCosts(videoModel: VideoModelId): { frames: number; video: number; revoice: number } {
   return { frames: 0.14, video: quotedVideoCostUsd(videoModel), revoice: 0.01 };
 }
-/** QC re-roll bound: a variant gets at most this many paid video takes.
- *  QC transcription costs are small and tracked via qc.costUsd, not quoted. */
-const MAX_VIDEO_TAKES = 3;
+/** QC re-roll bound: at most this many CONSECUTIVE rejected takes before
+ *  giving up (a pass resets the streak; lifetime take count is irrelevant —
+ *  probes run dozens of takes). */
+const MAX_QC_FAILURES = 3;
 
 /** Take dir for one paid video attempt (user decision 2026-08-31: every
  *  take lives in its own take<N>/ from birth — the variant root holds only
@@ -139,16 +140,18 @@ async function runStage(
     await writeFile(join(takeDir, 'qc.json'), JSON.stringify(qc, null, 2));
     state.attempts = { ...state.attempts, video: take };
     if (!qc.ok) {
+      state.qcFailures = (state.qcFailures ?? 0) + 1;
       delete state.artifacts.video;
       delete state.requestIds.video; // next take must be a fresh paid request
       await persist();
-      if (take >= MAX_VIDEO_TAKES) {
-        throw new Error(`QC failed ${take} takes: ${qc.reasons.join('; ')}`);
+      if (state.qcFailures >= MAX_QC_FAILURES) {
+        throw new Error(`QC failed ${state.qcFailures} takes in a row: ${qc.reasons.join('; ')}`);
       }
       state.stage = 'video'; // stay: the stage loop re-rolls immediately
       console.warn(`[qc] ${state.id} take${take} rejected: ${qc.reasons.join('; ')} — re-rolling`);
       return;
     }
+    state.qcFailures = 0;
     state.stage = 'revoice';
     return;
   }

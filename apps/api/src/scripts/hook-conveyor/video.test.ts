@@ -25,12 +25,16 @@ describe('VIDEO_MODELS.h3max', () => {
     expect(body.image_url).toBe(base.imageUrl);
     expect(body.end_image_url).toBe(base.endImageUrl);
     expect(body.resolution).toBe('768P');
+    expect(body.prompt_expansion_mode).toBe('balanced');
     expect(body.duration).toBe(5);
-    // Timestamped beats: silence 0-2s, turn at 2s, the line at 2.5s.
+    // H3-native format: timecoded beats + <d> dialogue tags + tone + soundscape.
     expect(body.prompt).toContain('From 00:00.000 to 00:02.000');
     expect(body.prompt).toContain('in complete silence');
     expect(body.prompt).toContain('At 00:02.000 she turns her face to the camera');
-    expect(body.prompt).toContain('At 00:02.500 she blurts out in genuine shock, voice high and excited: "giiirl… what is that?"');
+    expect(body.prompt).toContain('one continuous rapid phrase without any pause');
+    expect(body.prompt).toContain('<d>[English] giiirl… what is that?</d>');
+    expect(body.prompt).toContain('overall_soundscape:');
+    expect(body.prompt).toContain('non_diegetic_music: N/A');
     expect('start_image_url' in body).toBe(false);
     expect('cfg_scale' in body).toBe(false);
   });

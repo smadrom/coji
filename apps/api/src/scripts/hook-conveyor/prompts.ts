@@ -163,6 +163,66 @@ export function videoShots(line: string, subject?: HookVariant['subject']): Vide
   ];
 }
 
+/** H3-native dialogue format from MiniMax' own docs example (2026-08-31):
+ *  the line goes in <d>[English] ... </d> tags, the VOCAL TONE is directed
+ *  immediately before it, during-speech acting follows, and an
+ *  overall_soundscape paragraph closes it. Aimed at the flat-intonation
+ *  problem (H3 native voice measured LRA 1.3-1.6 LU vs Kling 2.6 LU). */
+function h3DialogueTagsVideoPrompt(line: string, subject?: HookVariant['subject']): string {
+  const subj = SUBJECTS[subject ?? 'woman'];
+  return [
+    'Handheld front-camera selfie at home, casual UGC close-up. A static shot.',
+    `From 00:00.000 to 00:02.000 ${subj.s} looks ahead in surprise, frozen, holding the reaction, hand on ${subj.poss} chest, in complete silence.`,
+    `At 00:02.000 ${subj.s} turns ${subj.poss} face to the camera, ${subj.poss} eyes going wide, and brings ${subj.poss} open palm to ${subj.poss} cheek.`,
+    `At 00:02.500 ${subj.poss} lips part, ${subj.s} gasps sharply and speaks with a high, breathless voice, loud with shock and disbelief: <d>[English] ${line}</d>`,
+    `As ${subj.s} speaks, ${subj.poss} eyebrows shoot up and ${subj.poss} eyes stay wide with astonishment, ${subj.poss} lips syncing perfectly to the dialogue.`,
+    `By 00:05.000 ${subj.s} settles into a slight amazed smile, still looking into the lens.`,
+    '',
+    `overall_soundscape: quiet indoor room tone; the primary sound is the close-mic recording of ${subj.poss} voice with a sharp intake of breath before ${subj.s} speaks.`,
+    '',
+    'non_diegetic_music: N/A',
+  ].join(' ');
+}
+
+/** h3-t2 + RAPID PACE: H3 has no speed parameter in the API (checked
+ *  2026-08-31: prompt/duration/resolution/seed/safety/sync/expansion only),
+ *  so pace is directed in the vocal-tone description. */
+function h3RapidVideoPrompt(line: string, subject?: HookVariant['subject']): string {
+  const subj = SUBJECTS[subject ?? 'woman'];
+  return [
+    'Handheld front-camera selfie at home, casual UGC close-up. A static shot.',
+    `From 00:00.000 to 00:02.000 ${subj.s} looks ahead in surprise, frozen, holding the reaction, hand on ${subj.poss} chest, in complete silence.`,
+    `At 00:02.000 ${subj.s} turns ${subj.poss} face to the camera, ${subj.poss} eyes going wide, and brings ${subj.poss} open palm to ${subj.poss} cheek.`,
+    `At 00:02.500 ${subj.poss} lips part, ${subj.s} gasps sharply and rattles it off quickly, rapid-fire, in a high breathless voice loud with shock and disbelief: <d>[English] ${line}</d>`,
+    `As ${subj.s} speaks, ${subj.poss} eyebrows shoot up and ${subj.poss} eyes stay wide with astonishment, ${subj.poss} lips syncing perfectly to the dialogue.`,
+    `By 00:05.000 ${subj.s} settles into a slight amazed smile, still looking into the lens.`,
+    '',
+    `overall_soundscape: quiet indoor room tone; the primary sound is the close-mic recording of ${subj.poss} voice with a sharp intake of breath before ${subj.s} speaks.`,
+    '',
+    'non_diegetic_music: N/A',
+  ].join(' ');
+}
+
+/** h3-t3 + NO MID-LINE PAUSE: take9 showed the "…" in the batch line is
+ *  read as a 0.87s hole mid-phrase ("giiirl… [pause] what is that?").
+ *  Line punctuation changed in the batch ("giiirl, what is that?") and the
+ *  delivery demands one continuous phrase. */
+function h3NoPauseVideoPrompt(line: string, subject?: HookVariant['subject']): string {
+  const subj = SUBJECTS[subject ?? 'woman'];
+  return [
+    'Handheld front-camera selfie at home, casual UGC close-up. A static shot.',
+    `From 00:00.000 to 00:02.000 ${subj.s} looks ahead in surprise, frozen, holding the reaction, hand on ${subj.poss} chest, in complete silence.`,
+    `At 00:02.000 ${subj.s} turns ${subj.poss} face to the camera, ${subj.poss} eyes going wide, and brings ${subj.poss} open palm to ${subj.poss} cheek.`,
+    `At 00:02.500 ${subj.poss} lips part, ${subj.s} gasps sharply and rattles it off as one continuous rapid phrase without any pause, in a high breathless voice loud with shock and disbelief: <d>[English] ${line}</d>`,
+    `As ${subj.s} speaks, ${subj.poss} eyebrows shoot up and ${subj.poss} eyes stay wide with astonishment, ${subj.poss} lips syncing perfectly to the dialogue.`,
+    `By 00:05.000 ${subj.s} settles into a slight amazed smile, still looking into the lens.`,
+    '',
+    `overall_soundscape: quiet indoor room tone; the primary sound is the close-mic recording of ${subj.poss} voice with a sharp intake of breath before ${subj.s} speaks.`,
+    '',
+    'non_diegetic_music: N/A',
+  ].join(' ');
+}
+
 /** Prompt registry: every video prompt version lives here under an explicit
  *  id — never edited in place, only superseded by a NEW version (user
  *  decision 2026-08-31: prompts are versioned like takes; the v3→fcfd632
@@ -192,15 +252,27 @@ export const VIDEO_PROMPTS: Record<
     },
   },
   h3max: {
-    active: 'h3-t1-excited',
+    active: 'h3-t4-no-pause',
     versions: {
       'h3-t0': {
         note: 'timecoded beats, neutral delivery (take5: speech 1.83s tight; take6: 2.40s on timecode, but flat intonation)',
         build: h3TimestampedVideoPrompt,
       },
       'h3-t1-excited': {
-        note: '+ delivery direction "blurts out in genuine shock, voice high and excited" (take7)',
+        note: '+ delivery direction "blurts out in genuine shock, voice high and excited" (take7 — still flat, LRA 1.3 LU)',
         build: h3ExcitedVideoPrompt,
+      },
+      'h3-t2-dialogue-tags': {
+        note: 'H3-native format: <d>[English]</d> tags, vocal tone + during-speech acting + soundscape (take8 — user accepted, asked for faster pace)',
+        build: h3DialogueTagsVideoPrompt,
+      },
+      'h3-t3-rapid': {
+        note: 't2 + rapid-fire pace direction (take9 — words faster but 0.87s mid-line pause from the "…" in the line)',
+        build: h3RapidVideoPrompt,
+      },
+      'h3-t4-no-pause': {
+        note: 't3 + "one continuous rapid phrase without any pause"; batch line loses the "…" (take10)',
+        build: h3NoPauseVideoPrompt,
       },
     },
   },

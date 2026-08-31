@@ -56,6 +56,10 @@ export const VIDEO_MODELS = {
       prompt: videoPromptH3(p.line, p.subject),
       duration: DURATION_SECONDS,
       resolution: '768P',
+      // 'balanced', NOT 'quality': the expansion rewrite dropped the
+      // timecode discipline and take11 came back with speech at 0.90s
+      // (QC-rejected). Enriching the prompt hurts our exact beats.
+      prompt_expansion_mode: 'balanced',
     }),
   },
 } as const;

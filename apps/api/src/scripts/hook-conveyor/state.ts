@@ -23,6 +23,11 @@ export interface VariantState {
   /** stage name -> how many paid takes ran (QC re-rolls count up). Optional:
    *  state files written before QC exists simply lack it. */
   attempts?: Record<string, number>;
+  /** Consecutive QC rejections; reset to 0 on a pass. The re-roll cap counts
+   *  the STREAK, not lifetime takes (manual probe resets push attempts far
+   *  past the cap — the 2026-08-31 take11 stop proved lifetime counting is
+   *  wrong). */
+  qcFailures?: number;
   updatedAt: string;
 }
 
