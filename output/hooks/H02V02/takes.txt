@@ -1,0 +1,18 @@
+H02V02 — женщина, кухня, "giiirl… what is that?"
+=================================================
+
+Кадры (START/END, contact_sheet) — общие для всех дублей, в корне папки.
+Каждый дубль — своя папка takeN/ (final.mp4 = ревойс Matilda, qc.json,
+у новых — prompt.txt с точной версией промпта).
+
+take1/  промпт v3 frozen-stare (Kling)        БРАК: речь до поворота
+take2/  промпт v3 frozen-stare (Kling)        речь 3.39с ок, текст "Girl, what is that?" ок
+take3/  fcfd632 (Kling)                       БРАК: "G girl, what is that?"
+take4/  fcfd632 + cfg 0.8 (Kling, $0.63)      PASS: речь 2.56с, текст ок
+take5/  H3 Max, нейтральная подача ($0.20)    PASS: речь 1.83с впритык; МЕДИА УТЕРЯНЫ
+        (затёрты дублём 6 до введения takeN/ — остался только qc.json)
+take6/  H3 Max + таймкоды ($0.20)             PASS: речь 2.40с по таймкоду; подача плоская
+take7/  H3 Max + таймкоды + excited ($0.20)   PASS: речь 2.21с, текст ок; подача энергичнее
+        promptVersion: h3-t1-excited (см. prompt.txt)
+
+Суммарно по варианту: $3.34.

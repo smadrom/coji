@@ -13,6 +13,7 @@ import { initialState, loadState, nextAction, saveState, type VariantState } fro
 import { generateFrames } from './stages/frames.ts';
 import { qcVideo } from './stages/qc.ts';
 import { stsRevoice } from './stages/revoice.ts';
+import { VIDEO_PROMPTS } from './prompts.ts';
 import { generateVideo, quotedVideoCostUsd, VIDEO_MODELS, type VideoModelId } from './stages/video.ts';
 import { loadEnvChain, safeDiagnostic } from './util.ts';
 
@@ -132,6 +133,7 @@ async function runStage(
       videoPath: result.videoPath,
       outDir: takeDir,
       expectedLine: variant.line,
+      promptVersion: VIDEO_PROMPTS[videoModel].active,
     });
     state.spendUsd += qc.costUsd;
     await writeFile(join(takeDir, 'qc.json'), JSON.stringify(qc, null, 2));

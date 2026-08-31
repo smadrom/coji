@@ -6,7 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Jimp } from 'jimp';
 import { S3StorageProvider } from '../../../providers/s3.ts';
-import { videoPrompt, videoPromptH3 } from '../prompts.ts';
+import { VIDEO_PROMPTS, videoPrompt, videoPromptH3 } from '../prompts.ts';
 import {
   FAL_QUEUE_BASE,
   falAppBase,
@@ -26,6 +26,7 @@ const FRAME_HEIGHT = 1280;
  *  kling stays the default; h3max is the probe path. */
 export const VIDEO_MODELS = {
   kling: {
+    promptVersion: VIDEO_PROMPTS.kling.active,
     endpoint: 'fal-ai/kling-video/v3/standard/image-to-video',
     priceUsdPerSecondAudioOn: 0.126,
     buildBody: (p: { imageUrl: string; endImageUrl: string | null; line: string; subject?: 'woman' | 'man' }) => ({
@@ -43,6 +44,7 @@ export const VIDEO_MODELS = {
     }),
   },
   h3max: {
+    promptVersion: VIDEO_PROMPTS.h3max.active,
     endpoint: 'minimax/h3-max/image-to-video',
     // Promo launch rate $0.04/s at 768P until 2026-09-01, then $0.08/s.
     priceUsdPerSecondAudioOn: 0.04,
@@ -121,19 +123,21 @@ export async function generateVideo(opts: {
   }
 
   let requestId = opts.resumeRequestId;
+  let body: Record<string, unknown> | undefined;
   if (!requestId) {
     const imageUrl = await storage.getSignedUrl(frameKey, 1800);
     const endImageUrl = endFrameKey ? await storage.getSignedUrl(endFrameKey, 1800) : null;
+    body = model.buildBody({
+      imageUrl,
+      endImageUrl,
+      line: opts.line,
+      subject: opts.subject,
+    });
     const submitted = await falRequest<{ request_id?: unknown }>(
       apiKey,
       'POST',
       `${FAL_QUEUE_BASE}/${model.endpoint}`,
-      model.buildBody({
-        imageUrl,
-        endImageUrl,
-        line: opts.line,
-        subject: opts.subject,
-      }),
+      body,
     );
     if (typeof submitted.request_id !== 'string' || !submitted.request_id) {
       throw new Error('fal returned no request_id');
@@ -156,6 +160,19 @@ export async function generateVideo(opts: {
   const outDir = resolve(opts.outDir);
   const videoPath = join(outDir, 'hook_v3pro_source.mp4');
   await writeFile(videoPath, videoBytes);
+  // Prompt provenance: the exact rendered prompt + registry version, saved
+  // next to the take (user decision 2026-08-31). In resume mode `body` is
+  // undefined — the take already has its prompt.txt from the submit run.
+  if (typeof body !== 'undefined') {
+    await writeFile(
+      join(outDir, 'prompt.txt'),
+      `model: ${opts.model ?? 'kling'}
+promptVersion: ${model.promptVersion}
+
+${(body as { prompt?: string }).prompt ?? ''}
+`,
+    );
+  }
   return {
     videoPath,
     videoSha256: sha256(videoBytes),

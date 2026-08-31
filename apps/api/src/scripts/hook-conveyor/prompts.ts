@@ -78,7 +78,7 @@ export function contactSheetPrompt(variant?: HookVariant): string {
  *  Rolled back 2026-08-31 to the fcfd632 wording (the version behind the
  *  passing 2026-08-28 morning takes), by explicit user demand: the v3
  *  frozen-stare rewrite let speech onset drift ahead of the head turn. */
-export function videoPrompt(line: string, subject?: HookVariant['subject']): string {
+function fcfd632VideoPrompt(line: string, subject?: HookVariant['subject']): string {
   const subj = SUBJECTS[subject ?? 'woman'];
   return [
     'Handheld front-camera selfie at home.',
@@ -88,18 +88,41 @@ export function videoPrompt(line: string, subject?: HookVariant['subject']): str
   ].join(' ');
 }
 
+/** ARCHIVED 2026-08-31: frozen-stare v3 — speech onset drifted ahead of the
+ *  turn (H02V02 take1 defect). Kept only for reproduction. */
+function v3FrozenStareVideoPrompt(line: string, subject?: HookVariant['subject']): string {
+  const subj = SUBJECTS[subject ?? 'woman'];
+  return [
+    'Handheld front-camera selfie at home.',
+    `${subj.S} stares at one point off to the side in surprise — eyes wide and still, emotion playing on ${subj.poss} face, hand pressed to ${subj.poss} chest. ${subj.S} leans in slightly toward it, eyes still locked on the same point.`,
+    `Then ${subj.s} turns ${subj.poss} whole head to the camera, raises one hand loosely at chest level, and says: "${line}"`,
+    'Subtle realistic motion, stable identity and background.',
+  ].join(' ');
+}
+
 /** MiniMax H3 Max variant: same beats, but with EXPLICIT TIMECODES —
  *  the model reads timestamped direction ("By 00:05.000, ..." in their own
  *  docs example), so the speech onset is a parameter, not a lottery
  *  (user decision 2026-08-31). Silence window 0–2s, turn at ~2s, the line
  *  at 2.5s — comfortably after the QC MIN_SPEECH_ONSET_SEC floor. */
-export function videoPromptH3(line: string, subject?: HookVariant['subject']): string {
+function h3TimestampedVideoPrompt(line: string, subject?: HookVariant['subject']): string {
   const subj = SUBJECTS[subject ?? 'woman'];
   return [
     'Handheld front-camera selfie at home.',
     `From 00:00.000 to 00:02.000 ${subj.s} looks ahead in surprise, frozen, holding the reaction, hand on ${subj.poss} chest, in complete silence.`,
     `At 00:02.000 ${subj.s} turns ${subj.poss} face to the camera and brings ${subj.poss} open palm to ${subj.poss} cheek.`,
     `At 00:02.500 ${subj.s} says: "${line}"`,
+    'Subtle realistic motion, stable identity and background.',
+  ].join(' ');
+}
+
+function h3ExcitedVideoPrompt(line: string, subject?: HookVariant['subject']): string {
+  const subj = SUBJECTS[subject ?? 'woman'];
+  return [
+    'Handheld front-camera selfie at home.',
+    `From 00:00.000 to 00:02.000 ${subj.s} looks ahead in surprise, frozen, holding the reaction, hand on ${subj.poss} chest, in complete silence.`,
+    `At 00:02.000 ${subj.s} turns ${subj.poss} face to the camera and brings ${subj.poss} open palm to ${subj.poss} cheek.`,
+    `At 00:02.500 ${subj.s} blurts out in genuine shock, voice high and excited: "${line}"`,
     'Subtle realistic motion, stable identity and background.',
   ].join(' ');
 }
@@ -138,4 +161,58 @@ export function videoShots(line: string, subject?: HookVariant['subject']): Vide
       duration: '3',
     },
   ];
+}
+
+/** Prompt registry: every video prompt version lives here under an explicit
+ *  id — never edited in place, only superseded by a NEW version (user
+ *  decision 2026-08-31: prompts are versioned like takes; the v3→fcfd632
+ *  overwrite saga must not repeat). `active` is what the conveyor uses;
+ *  the exact rendered prompt is saved to take<N>/prompt.txt per take. */
+export interface VideoPromptVersion {
+  /** One-line changelog: what changed, which take proved it. */
+  note: string;
+  build: (line: string, subject?: HookVariant['subject']) => string;
+}
+
+export const VIDEO_PROMPTS: Record<
+  'kling' | 'h3max',
+  { active: string; versions: Record<string, VideoPromptVersion> }
+> = {
+  kling: {
+    active: 'fcfd632',
+    versions: {
+      fcfd632: {
+        note: '2026-08-28 morning recipe; re-activated 2026-08-31 (take4 pass: speech 2.56s, text ok)',
+        build: fcfd632VideoPrompt,
+      },
+      'v3-frozen-stare': {
+        note: 'ARCHIVED: frozen-stare v3; take1 defect — speech before the turn',
+        build: v3FrozenStareVideoPrompt,
+      },
+    },
+  },
+  h3max: {
+    active: 'h3-t1-excited',
+    versions: {
+      'h3-t0': {
+        note: 'timecoded beats, neutral delivery (take5: speech 1.83s tight; take6: 2.40s on timecode, but flat intonation)',
+        build: h3TimestampedVideoPrompt,
+      },
+      'h3-t1-excited': {
+        note: '+ delivery direction "blurts out in genuine shock, voice high and excited" (take7)',
+        build: h3ExcitedVideoPrompt,
+      },
+    },
+  },
+};
+
+/** Back-compat wrappers: resolve the ACTIVE version for each model. */
+export function videoPrompt(line: string, subject?: HookVariant['subject']): string {
+  const reg = VIDEO_PROMPTS.kling;
+  return reg.versions[reg.active]!.build(line, subject);
+}
+
+export function videoPromptH3(line: string, subject?: HookVariant['subject']): string {
+  const reg = VIDEO_PROMPTS.h3max;
+  return reg.versions[reg.active]!.build(line, subject);
 }

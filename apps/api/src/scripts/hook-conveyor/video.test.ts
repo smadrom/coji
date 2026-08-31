@@ -30,7 +30,7 @@ describe('VIDEO_MODELS.h3max', () => {
     expect(body.prompt).toContain('From 00:00.000 to 00:02.000');
     expect(body.prompt).toContain('in complete silence');
     expect(body.prompt).toContain('At 00:02.000 she turns her face to the camera');
-    expect(body.prompt).toContain('At 00:02.500 she says: "giiirl… what is that?"');
+    expect(body.prompt).toContain('At 00:02.500 she blurts out in genuine shock, voice high and excited: "giiirl… what is that?"');
     expect('start_image_url' in body).toBe(false);
     expect('cfg_scale' in body).toBe(false);
   });

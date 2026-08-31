@@ -24,6 +24,7 @@ const TRANSCRIBE_MODEL = 'google/gemini-2.5-flash';
 
 export interface QcVerdict {
   ok: boolean;
+  promptVersion?: string;
   speechOnsetSec: number | null;
   transcript: string;
   expectedLine: string;
@@ -113,6 +114,7 @@ export async function qcVideo(opts: {
   videoPath: string;
   outDir: string;
   expectedLine: string;
+  promptVersion?: string;
 }): Promise<QcVerdict> {
   const outDir = resolve(opts.outDir);
   // Same name the revoice stage uses: it re-extracts later, no duplicate file.
@@ -141,6 +143,7 @@ export async function qcVideo(opts: {
 
   return {
     ok: reasons.length === 0,
+    ...(opts.promptVersion ? { promptVersion: opts.promptVersion } : {}),
     speechOnsetSec: onset,
     transcript,
     expectedLine: opts.expectedLine,
