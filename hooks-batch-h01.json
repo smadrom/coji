@@ -1,0 +1,32 @@
+[
+  {
+    "id": "H01V01",
+    "persona": "woman 35-39, medium-dark skin, shoulder-length curls, coral casual top",
+    "background": "warm home kitchen, soft daylight",
+    "line": "giiirl, what is that?"
+  },
+  {
+    "id": "H01V02",
+    "persona": "woman 40-44, straight black bob, charcoal cardigan",
+    "background": "calm home office desk, cool daylight",
+    "line": "hold up, what is that?"
+  },
+  {
+    "id": "H01V03",
+    "persona": "woman 32-36, warm olive skin, wavy dark hair, denim overshirt",
+    "background": "living-room gaming corner, afternoon light",
+    "line": "wait, what is that?"
+  },
+  {
+    "id": "H01V04",
+    "persona": "woman 38-42, light skin, short auburn hair, green knit top",
+    "background": "neutral apartment wall, even daylight",
+    "line": "okay, what is that?"
+  },
+  {
+    "id": "H01V05",
+    "persona": "woman 41-44, deep brown skin, long braids, mustard blouse",
+    "background": "bright breakfast nook, morning light",
+    "line": "no seriously, what is that?"
+  }
+]
