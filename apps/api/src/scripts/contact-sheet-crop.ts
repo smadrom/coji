@@ -137,6 +137,25 @@ function longestContentRun(fractions: number[]): { start: number; end: number } 
   return best;
 }
 
+/** First..last content column — the outer-matte rule. longestContentRun
+ *  picks ONE run and breaks when an interior gap wider than the bridge
+ *  limit splits the pair into two half-width runs (H03V02 2026-08-31:
+ *  ~40px white gap on a 2048px canvas → bogus "margins 52.9%"). The outer
+ *  matte lives at the canvas EDGES, so the outer box spans first..last
+ *  content; interior gaps are the divider detector's job. */
+function contentEdges(fractions: number[]): { start: number; end: number } {
+  let start = -1;
+  let end = -1;
+  for (let i = 0; i < fractions.length; i++) {
+    if (fractions[i]! >= CONTENT_FRACTION_THRESHOLD) {
+      if (start < 0) start = i;
+      end = i + 1;
+    }
+  }
+  if (start < 0) throw new Error('contact-sheet crop: no content region detected');
+  return { start, end };
+}
+
 function columnMeanAbsoluteDeviation(bitmap: Bitmap, x: number, y0: number, y1: number): number {
   let sum = 0;
   const count = y1 - y0;
@@ -183,20 +202,35 @@ export function detectPanelBoxes(bitmap: Bitmap): PanelBoxes {
   const bg = cornerBackground(bitmap);
   // Columns first, then rows measured across the content columns only —
   // otherwise a narrow tall panel never reaches the row fraction threshold.
-  const cols = longestContentRun(columnFractions(bitmap, bg));
-  const rows = longestContentRun(rowFractions(bitmap, bg, cols.start, cols.end));
-  const outer: CropBox = {
+  let cols = longestContentRun(columnFractions(bitmap, bg));
+  let rows = longestContentRun(rowFractions(bitmap, bg, cols.start, cols.end));
+  let outer: CropBox = {
     x: cols.start,
     y: rows.start,
     w: cols.end - cols.start,
     h: rows.end - rows.start,
   };
-  const marginW = (bitmap.width - outer.w) / bitmap.width;
-  const marginH = (bitmap.height - outer.h) / bitmap.height;
+  let marginW = (bitmap.width - outer.w) / bitmap.width;
+  let marginH = (bitmap.height - outer.h) / bitmap.height;
   if (marginW > MAX_MARGIN_FRACTION || marginH > MAX_MARGIN_FRACTION) {
-    throw new Error(
-      `contact-sheet crop: margins too large (w ${(marginW * 100).toFixed(1)}%, h ${(marginH * 100).toFixed(1)}%)`,
-    );
+    // Interior-gap fallback: a divider gap wider than the bridge limit can
+    // split the pair into two runs so the "longest run" is just one panel.
+    // Retry with the edge-span rule (real matte relapses still throw below).
+    cols = contentEdges(columnFractions(bitmap, bg));
+    rows = longestContentRun(rowFractions(bitmap, bg, cols.start, cols.end));
+    outer = {
+      x: cols.start,
+      y: rows.start,
+      w: cols.end - cols.start,
+      h: rows.end - rows.start,
+    };
+    marginW = (bitmap.width - outer.w) / bitmap.width;
+    marginH = (bitmap.height - outer.h) / bitmap.height;
+    if (marginW > MAX_MARGIN_FRACTION || marginH > MAX_MARGIN_FRACTION) {
+      throw new Error(
+        `contact-sheet crop: margins too large (w ${(marginW * 100).toFixed(1)}%, h ${(marginH * 100).toFixed(1)}%)`,
+      );
+    }
   }
   const divider = detectDivider(bitmap, outer);
   let left: CropBox;

@@ -90,6 +90,23 @@ describe('detectPanelBoxes', () => {
     expect(boxes.right).toEqual({ x: 258, y: 34, w: 254, h: 444 });
   });
 
+  test('wide interior gap between panels (H03V02 raw): edge-span fallback keeps both panels', () => {
+    // Reproduces the 2026-08-31 male-variant failure ("margins w 52.9%"):
+    // two panels with small 8px outer matte but a 36px white gap between
+    // them — wider than the bridge limit, so a single longest run is one
+    // panel. The edge-span fallback must recover the full pair.
+    const image = new Jimp({ width: 512, height: 512, color: BG });
+    fillNoise(image, { x: 8, y: 8, w: 238, h: 496 }, 7);
+    fillNoise(image, { x: 266, y: 8, w: 238, h: 496 }, 8);
+
+    const boxes = detectPanelBoxes(image.bitmap);
+
+    expect(boxes.outer).toEqual({ x: 8, y: 8, w: 496, h: 496 });
+    expect(boxes.divider).toEqual({ x: 246, y: 8, w: 20, h: 496 });
+    expect(boxes.left).toEqual({ x: 8, y: 8, w: 238, h: 496 });
+    expect(boxes.right).toEqual({ x: 266, y: 8, w: 238, h: 496 });
+  });
+
   test('throws on a blank canvas', () => {
     const image = new Jimp({ width: 512, height: 512, color: BG });
     expect(() => detectPanelBoxes(image.bitmap)).toThrow(/no content region/);
