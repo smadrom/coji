@@ -6,11 +6,13 @@
  *
  *  Run: bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json [--dry-run] [--max-spend 10]
  */
-import { mkdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { loadBatchFile, type HookVariant } from './batch.ts';
 import { initialState, loadState, nextAction, saveState, type VariantState } from './state.ts';
 import { generateFrames } from './stages/frames.ts';
+import { qcVideo } from './stages/qc.ts';
 import { stsRevoice } from './stages/revoice.ts';
 import { generateVideo } from './stages/video.ts';
 import { loadEnvChain, safeDiagnostic } from './util.ts';
@@ -19,6 +21,20 @@ import { loadEnvChain, safeDiagnostic } from './util.ts';
 const ROOT = resolve(import.meta.dir, '../../../../..');
 /** Quoted cost per paid stage, used by --dry-run and --max-spend. */
 const QUOTED_COST_USD = { frames: 0.14, video: 0.63, revoice: 0.01 } as const;
+/** QC re-roll bound: a variant gets at most this many paid video takes.
+ *  QC transcription costs are small and tracked via qc.costUsd, not quoted. */
+const MAX_VIDEO_TAKES = 3;
+
+/** Moves a rejected take's artifacts into take<N>/ so the variant dir holds
+ *  only the current take (user decision 2026-08-31: no pile-ups in one dir). */
+async function archiveTake(dir: string, take: number): Promise<void> {
+  const takeDir = resolve(dir, `take${take}`);
+  await mkdir(takeDir, { recursive: true });
+  for (const name of ['hook_v3pro_source.mp4', 'source_audio.wav', 'revoice_sts.mp3', 'final.mp4']) {
+    const from = resolve(dir, name);
+    if (existsSync(from)) await rename(from, join(takeDir, name));
+  }
+}
 
 interface Args {
   batch: string;
@@ -97,6 +113,32 @@ async function runStage(
     });
     state.artifacts.video = result.videoPath;
     state.spendUsd += result.quotedCostUsd;
+
+    // Automated QC (user decision 2026-08-31): verify the take instead of
+    // trusting the generative lottery — TIMING (no speech before shot 2)
+    // + TEXT (transcript must equal the line). A defect is archived under
+    // take<N>/ and re-rolled, bounded by MAX_VIDEO_TAKES and --max-spend.
+    const take = (state.attempts?.video ?? 0) + 1;
+    const qc = await qcVideo({
+      videoPath: result.videoPath,
+      outDir: dir,
+      expectedLine: variant.line,
+    });
+    state.spendUsd += qc.costUsd;
+    await writeFile(join(dir, `qc-take${take}.json`), JSON.stringify(qc, null, 2));
+    state.attempts = { ...state.attempts, video: take };
+    if (!qc.ok) {
+      await archiveTake(dir, take);
+      delete state.artifacts.video;
+      delete state.requestIds.video; // next take must be a fresh paid request
+      await persist();
+      if (take >= MAX_VIDEO_TAKES) {
+        throw new Error(`QC failed ${take} takes: ${qc.reasons.join('; ')}`);
+      }
+      state.stage = 'video'; // stay: the stage loop re-rolls immediately
+      console.warn(`[qc] ${state.id} take${take} rejected: ${qc.reasons.join('; ')} — re-rolling`);
+      return;
+    }
     state.stage = 'revoice';
     return;
   }

@@ -86,7 +86,13 @@ export async function generateVideo(opts: {
       {
         start_image_url: imageUrl,
         ...(endImageUrl ? { end_image_url: endImageUrl } : {}),
+        // Single prompt + end_image anchor (proven combo; fal rejects
+        // multi_prompt together with end_image_url — 422, 2026-08-31).
+        // cfg_scale above the 0.5 default: stick harder to the prompt
+        // (line wording, choreography). Timing/text are enforced by the
+        // QC stage + re-roll, not by prompt structure.
         prompt: videoPrompt(opts.line, opts.subject),
+        cfg_scale: 0.8,
         duration: String(DURATION_SECONDS),
         generate_audio: true,
       },

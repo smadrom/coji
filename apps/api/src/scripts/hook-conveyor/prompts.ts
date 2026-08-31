@@ -74,17 +74,52 @@ export function contactSheetPrompt(variant?: HookVariant): string {
   return `${scene}\n\n${purity}`;
 }
 
-/** Choreography (user-directed 2026-08-28): the surprise beat is a FROZEN
- *  stare at one off-camera point — eyes wide and still (no darting), with a
- *  slight lean-in for physical engagement (no theatrical squint). The
- *  whole-head turn to camera is a separate beat; the speaking gesture is a
- *  loose hand at chest level, never pressed to the face. */
+/** Choreography: frozen surprise beat, then turn + palm-to-cheek + line.
+ *  Rolled back 2026-08-31 to the fcfd632 wording (the version behind the
+ *  passing 2026-08-28 morning takes), by explicit user demand: the v3
+ *  frozen-stare rewrite let speech onset drift ahead of the head turn. */
 export function videoPrompt(line: string, subject?: HookVariant['subject']): string {
   const subj = SUBJECTS[subject ?? 'woman'];
   return [
     'Handheld front-camera selfie at home.',
-    `${subj.S} stares at one point off to the side in surprise — eyes wide and still, emotion playing on ${subj.poss} face, hand pressed to ${subj.poss} chest. ${subj.S} leans in slightly toward it, eyes still locked on the same point.`,
-    `Then ${subj.s} turns ${subj.poss} whole head to the camera, raises one hand loosely at chest level, and says: "${line}"`,
+    `${subj.S} looks ahead in surprise, frozen, holding the reaction, hand on ${subj.poss} chest.`,
+    `Then ${subj.s} turns ${subj.poss} face to the camera, brings ${subj.poss} open palm to ${subj.poss} cheek, and says: "${line}"`,
     'Subtle realistic motion, stable identity and background.',
   ].join(' ');
+}
+
+/** NOTE 2026-08-31: NOT USABLE with end_image_url — fal rejects the combo
+ *  (HTTP 422 "End Image Url is not supported with Multi Prompt"). Kept for
+ *  the record; the conveyor uses single prompt + END anchor + QC re-roll.
+ *
+ *  Multi-shot variant (fal `multi_prompt`): the choreography becomes
+ *  STRUCTURE, not a suggestion — shot 1 has no line, so speech physically
+ *  cannot start before the turn; shot 2 owns the line. Durations are exact
+ *  (2s + 3s = the 5s video). Kling v3 per-shot prompts; shot_type stays
+ *  the default "customize". Beat wording reuses the rolled-back fcfd632
+ *  recipe verbatim per shot (user decision 2026-08-31). */
+export interface VideoShot {
+  prompt: string;
+  duration: string;
+}
+
+export function videoShots(line: string, subject?: HookVariant['subject']): VideoShot[] {
+  const subj = SUBJECTS[subject ?? 'woman'];
+  return [
+    {
+      prompt: [
+        'Handheld front-camera selfie at home.',
+        `${subj.S} looks ahead in surprise, frozen, holding the reaction, hand on ${subj.poss} chest.`,
+        'Subtle realistic motion, stable identity and background.',
+      ].join(' '),
+      duration: '2',
+    },
+    {
+      prompt: [
+        `${subj.S} turns ${subj.poss} face to the camera, brings ${subj.poss} open palm to ${subj.poss} cheek, and says: "${line}"`,
+        'Subtle realistic motion, stable identity and background.',
+      ].join(' '),
+      duration: '3',
+    },
+  ];
 }

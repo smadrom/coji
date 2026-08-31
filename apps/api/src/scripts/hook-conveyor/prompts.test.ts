@@ -5,6 +5,7 @@ import {
   PURITY_BLOCK,
   contactSheetPrompt,
   videoPrompt,
+  videoShots,
 } from './prompts.ts';
 
 describe('contactSheetPrompt', () => {
@@ -55,13 +56,12 @@ describe('contactSheetPrompt', () => {
 });
 
 describe('videoPrompt', () => {
-  test('default (woman): frozen-stare choreography with the line verbatim in beat three', () => {
+  test('default (woman): frozen-beat choreography (fcfd632 wording) with the line verbatim', () => {
     const prompt = videoPrompt('hey, look at this!');
     expect(prompt).toBe(
       'Handheld front-camera selfie at home. ' +
-        'She stares at one point off to the side in surprise — eyes wide and still, emotion playing on her face, hand pressed to her chest. ' +
-        'She leans in slightly toward it and squints a little, without turning her head or moving her eyes around. ' +
-        'Then she turns her whole head to the camera, brings her open palm to her cheek, and says: "hey, look at this!" ' +
+        'She looks ahead in surprise, frozen, holding the reaction, hand on her chest. ' +
+        'Then she turns her face to the camera, brings her open palm to her cheek, and says: "hey, look at this!" ' +
         'Subtle realistic motion, stable identity and background.',
     );
   });
@@ -69,10 +69,34 @@ describe('videoPrompt', () => {
     const prompt = videoPrompt('hey, look at this!', 'man');
     expect(prompt).toBe(
       'Handheld front-camera selfie at home. ' +
-        'He stares at one point off to the side in surprise — eyes wide and still, emotion playing on his face, hand pressed to his chest. ' +
-        'He leans in slightly toward it and squints a little, without turning his head or moving his eyes around. ' +
-        'Then he turns his whole head to the camera, brings his open palm to his cheek, and says: "hey, look at this!" ' +
+        'He looks ahead in surprise, frozen, holding the reaction, hand on his chest. ' +
+        'Then he turns his face to the camera, brings his open palm to his cheek, and says: "hey, look at this!" ' +
         'Subtle realistic motion, stable identity and background.',
     );
+  });
+});
+
+describe('videoShots', () => {
+  test('two shots, 2s + 3s; the line lives ONLY in shot 2', () => {
+    const shots = videoShots('giiirl… what is that?');
+    expect(shots).toHaveLength(2);
+    expect(shots[0]!.duration).toBe('2');
+    expect(shots[1]!.duration).toBe('3');
+    // Shot 1: the fcfd632 frozen beat, no speech cue at all.
+    expect(shots[0]!.prompt).toContain('looks ahead in surprise, frozen, holding the reaction');
+    expect(shots[0]!.prompt).not.toContain('says');
+    expect(shots[0]!.prompt).not.toContain('giiirl');
+    // Shot 2: turn + the line verbatim.
+    expect(shots[1]!.prompt).toContain('turns her face to the camera');
+    expect(shots[1]!.prompt).toContain('brings her open palm to her cheek');
+    expect(shots[1]!.prompt).toContain('says: "giiirl… what is that?"');
+  });
+  test('man subject swaps pronouns in both shots', () => {
+    const shots = videoShots('bro… are you seeing this?', 'man');
+    expect(shots[0]!.prompt).toContain('He looks ahead in surprise');
+    expect(shots[0]!.prompt).toContain('hand on his chest');
+    expect(shots[1]!.prompt).toContain('He turns his face to the camera');
+    expect(shots[1]!.prompt).toContain('brings his open palm to his cheek');
+    expect(shots[1]!.prompt).toContain('says: "bro… are you seeing this?"');
   });
 });

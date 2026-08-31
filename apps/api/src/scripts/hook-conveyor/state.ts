@@ -20,6 +20,9 @@ export interface VariantState {
   requestIds: Record<string, string>;
   /** stage name -> primary artifact path. */
   artifacts: Record<string, string>;
+  /** stage name -> how many paid takes ran (QC re-rolls count up). Optional:
+   *  state files written before QC exists simply lack it. */
+  attempts?: Record<string, number>;
   updatedAt: string;
 }
 
@@ -34,6 +37,7 @@ export function initialState(id: string): VariantState {
     spendUsd: 0,
     requestIds: {},
     artifacts: {},
+    attempts: {},
     updatedAt: new Date().toISOString(),
   };
 }
