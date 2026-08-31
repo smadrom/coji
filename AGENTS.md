@@ -1,54 +1,166 @@
-# AGENTS.md — coji
+# Ориентировка для ИИ-агентов
 
-Guidance for coding agents (Codex, Claude, Gemini, etc.) working in this repo.
-This mirrors **[[CLAUDE.md]]**; the full knowledge base lives in **[[docs/wiki/Home]]**.
+Этот файл читают ИИ-агенты, подключённые к папке проекта — как со стороны фаундера,
+так и со стороны разработчика. Прочитай его до того, как что-то отвечать или менять.
 
 ---
 
-## What this is
+## Что это за папка
 
-`coji` — an AI video-generation SaaS. Pipeline:
+**Источник правды по продукту «Общак»:** решения, техзадания, планы, открытые вопросы.
 
-> **prompt → 4 images (Gemini/OpenRouter) → preview gate → compose N talking-video clips (HeyGen) → editor → export**
+**Здесь нет кода.** Репозиторий бота ведёт разработчик отдельно. Эта папка отвечает
+на вопросы «что и почему мы строим», а не «как это написано».
 
-Each prompt = a **Project** (UUID + PostgreSQL). See [[docs/wiki/Pipeline]].
+Папка синхронизируется через Google Drive и **не под контролем версий**. Отсюда
+жёсткий протокол записи — см. раздел «Как вносить изменения».
 
-## Stack
+---
 
-- **Bun** runtime (not Node), **Elysia** API (`apps/api`), **React + Vite** web (`apps/web`), `packages/shared` (TypeBox + Eden client + provider seams), **Drizzle + PostgreSQL**.
-- Monorepo workspaces: `apps/*`, `packages/*`.
+## Что такое проект в двух строках
 
-## Build / test / lint (use Bun)
+Telegram-бот с ИИ-агентом, который ведёт общий финансовый учёт группы людей. Участники
+пишут своими словами и кидают фото чеков, агент разбирает, показывает своё понимание,
+получает подтверждение всех участников и записывает в неудаляемый журнал.
+Монетизация — газовая модель на Telegram Stars.
 
-```bash
-bun install
-bun run typecheck      # all typed @coji workspaces
-bun run test           # bun:test scoped to apps/packages — NOT vitest
-bun run lint           # biome
-bun run db:migrate     # drizzle-kit
+Ключевой принцип: **бот — книга учёта, а не платёжная система.** Он не проводит расчёты
+между людьми и не хранит их деньги.
+
+---
+
+## Карта документов
+
+Читай в этом порядке — каждый следующий опирается на предыдущий.
+
+| Файл | Что отвечает |
+|---|---|
+| `docs/01-vision.md` | Что за продукт, для кого, принципы, цель v1.0 |
+| `docs/02-scope-mvp.md` | Что уже работает, чего нет, план, риски, критерии готовности |
+| `docs/03-spec-confirmation.md` | **ТЗ:** коллективное подтверждение, сторно, конвертация валют |
+| `docs/04-spec-gas.md` | **ТЗ:** газовая модель и оплата Telegram Stars |
+| `decisions/DECISION-LOG.md` | Журнал принятых решений с датами и причинами |
+| `docs/00-brief.md` | Исходная анкета с вводными от фаундера |
+| `developer-plan/` | **Технические планы разработчика.** Область записи разработчика |
+| `feedback/` | Канал разработчика: ответы, возражения, оценки по конкретным вопросам |
+| `materials/inbox/` | Сырые входящие материалы, включая выжимки от разработчика |
+| `materials/references/` | Проверенные исследования, расчёты и справочные материалы с источниками |
+
+Если документ противоречит `decisions/DECISION-LOG.md` — прав журнал решений,
+а документ устарел. Сообщи об этом.
+
+---
+
+## Соглашения по разметке
+
+Эти пометки встречаются по всем документам и означают строго определённое:
+
+| Пометка | Значение |
+|---|---|
+| `✅ Решено (дата)` | Решение принято фаундером. Не оспаривать без новых фактов, не переигрывать молча |
+| `TODO(@bogdan)` | Открытый вопрос, ждёт решения фаундера. Работу, зависящую от него, не начинать |
+| `ДОПУЩЕНИЕ:` | Ответа не было, принято предположение. Может измениться — проверь, прежде чем опираться |
+| `⚠️` | Риск или узкое место |
+| Статусы файлов | ⬜ не начат · ⏳ в работе · ✅ готов |
+
+**Важно:** отсутствие ответа на `TODO` — это не разрешение решить самому. Это повод спросить.
+
+---
+
+## Как вносить изменения
+
+Папка на Google Drive, версионирования нет. Одновременная правка одного файла двумя
+сторонами даёт конфликтные копии и потерю текста. Поэтому:
+
+### Разработчик и его агенты
+
+- **Не редактируют файлы в `docs/` и `decisions/`.** Только читают.
+- Технические планы кладут в `developer-plan/`.
+- Ответы на конкретные вопросы, возражения, оценки — новым файлом в `feedback/`
+  по правилам из `feedback/README.md`.
+- Материалы (выгрузки, саммари, схемы) кладут в `materials/inbox/`.
+
+### Фаундер и его агент
+
+- Ведут `docs/`, `decisions/`, переносят содержательное из `feedback/` в ТЗ.
+- Читают `feedback/`, отвечают в документах, а не поверх чужого файла.
+
+Причина простая: у каждой стороны своя область записи, пересечений нет — конфликтов
+тоже нет.
+
+---
+
+## Правила для любого агента здесь
+
+1. **Не выдумывай факты о состоянии кода.** В этой папке кода нет. Если вопрос про
+   реализацию — источник только репозиторий разработчика или файлы в `materials/inbox/`.
+   Не знаешь — так и скажи.
+2. **Не принимай продуктовых решений за фаундера.** Помеченное `TODO(@bogdan)` — вопрос,
+   а не приглашение выбрать.
+3. **Отделяй решённое от предложенного.** Рекомендация в документе — это рекомендация,
+   пока рядом нет `✅ Решено`.
+4. **Даты пиши абсолютные.** «Через месяц» через две недели уже враньё.
+5. **Не удаляй ничего из документов.** Устаревшее помечай, а не стирай — здесь нет git,
+   отменить нечем.
+
+---
+
+## Обязательная фиксация результатов работы
+
+**Чат не является базой знаний проекта.** Любой содержательный результат, к которому
+может понадобиться вернуться, должен быть записан в папку проекта до финального ответа
+пользователю. Это постоянное правило, а не отдельная просьба.
+
+Обязательно сохраняй:
+
+- исследования рынка, конкурентов, технологий и регуляторики;
+- расчёты, финансовые модели, сравнения и сценарные оценки;
+- продуктовые выводы, существенные гипотезы, риски и открытые вопросы;
+- результаты разбора внешних материалов и переписки;
+- планы и рекомендации, которые могут использоваться в следующих сессиях.
+
+Куда записывать:
+
+- проверенное исследование или справочный материал — новым датированным файлом в
+  `materials/references/`;
+- сырые заметки, выгрузки, ссылки и непроверенные материалы — в `materials/inbox/`;
+- принятое фаундером продуктовое решение — в `decisions/DECISION-LOG.md` и, если нужно,
+  в соответствующий файл `docs/`;
+- технический план разработчика — в `developer-plan/`;
+- ответ или возражение разработчика — новым файлом в `feedback/`.
+
+Минимальное содержимое сохраняемого результата:
+
+1. абсолютная дата и статус актуальности;
+2. исходный вопрос и краткий вывод;
+3. проверенные факты с прямыми ссылками на источники;
+4. отдельно обозначенные допущения, оценки и расчёты;
+5. риски, ограничения и открытые вопросы;
+6. практические выводы или следующие проверки.
+
+Перед финальным ответом проверь, что файл действительно создан или обновлён, и дай
+пользователю ссылку на него. Не создавай отдельный артефакт только для короткого
+разового ответа без проектной ценности или если пользователь прямо запретил запись.
+
+---
+
+## Текущее состояние
+
+Стадия: планирование v1.0, целевая дата ~10.09.2026.
+Актуальный список того, что делается и в каком порядке — `docs/02-scope-mvp.md`, раздел 5.
+
+---
+
+## ВАЖНО: ПАПКА UGC_TikTok НА GOOGLE DRIVE
+
+**По задачам про рекламу, креативы, Free Cash / GCO / TikTok — каноническая папка:**
+
+```
+G:\My Drive\UGC_Tiktok
 ```
 
-Web typecheck needs `NODE_OPTIONS=--max-old-space-size=4096` (Eden deep instantiation) — already in the script.
+(на этой машине также: `G:\.shortcut-targets-by-id\1ObsEjvyxa_o6nMcSVgy_c3qXI2RGusDK\UGC_Tiktok`)
 
-## Conventions (must follow)
-
-1. Keep the **Eden type spine**: literal `.use()` chain in `apps/api/src/app.ts`, `export type App = typeof app`. See [[docs/wiki/Architecture]].
-2. Feature modules: `apps/api/src/modules/<feature>/{schema,service,routes,...}.ts`. TypeBox schema is the single source for routes + MCP.
-3. New external integrations go behind a **provider seam** in `packages/shared/src/providers` with a Noop/local fake. CI must stay free of paid calls. See [[docs/wiki/Providers]].
-4. All provider-job-driven state changes go through **`applyJobResult`** only. See [[docs/wiki/Job-Runner]].
-5. Tests use `bun:test`. DB-backed tests are gated on `TEST_DATABASE_URL`/`DATABASE_URL` and skipped without a Postgres (CI-deferred).
-
-## Footguns (learned the hard way) — read [[docs/wiki/Gotchas]]
-
-- Bun nests some workspace devDeps → Docker images must `bun install` **in the build/runtime stage**, not copy only root `node_modules`.
-- Better Auth handler: mount with `.all('/api/auth/*', ({request}) => auth.handler(request))`, **not** `.mount('/api/auth', ...)` (mount strips the prefix → 404).
-- Postgres `FOR UPDATE SKIP LOCKED` must come **after** `LIMIT`.
-- postgres-js under Bun can't bind a `Date` in raw `sql\`\`` — use `.toISOString()`.
-- `RUNNER_ENABLED` is checked `=== 'true'` (not `'1'`).
-- `PAYMENTS_PROVIDER=noop` throws in `NODE_ENV=production` (by design).
-- `BETTER_AUTH_URL` must equal the public origin or the browser gets **"Invalid origin"**.
-- `stage_prices` must be seeded or paid stages 500.
-
-## Git
-
-Plain commit messages, no AI-attribution trailer. See [[CLAUDE.md]] for more.
+Там свой `AGENTS.md` — читать первым. Задачи Богдана по рекламе — в её `01_INBOX/`
+и `02_WORK/`. Подробности: `materials/references/2026-08-31-ugc-tiktok-drive-folder.md`.
+`marketing/` в этом репо — про кампанию бота «Общак», не путать.
