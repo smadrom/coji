@@ -88,6 +88,22 @@ export function videoPrompt(line: string, subject?: HookVariant['subject']): str
   ].join(' ');
 }
 
+/** MiniMax H3 Max variant: same beats, but with EXPLICIT TIMECODES —
+ *  the model reads timestamped direction ("By 00:05.000, ..." in their own
+ *  docs example), so the speech onset is a parameter, not a lottery
+ *  (user decision 2026-08-31). Silence window 0–2s, turn at ~2s, the line
+ *  at 2.5s — comfortably after the QC MIN_SPEECH_ONSET_SEC floor. */
+export function videoPromptH3(line: string, subject?: HookVariant['subject']): string {
+  const subj = SUBJECTS[subject ?? 'woman'];
+  return [
+    'Handheld front-camera selfie at home.',
+    `From 00:00.000 to 00:02.000 ${subj.s} looks ahead in surprise, frozen, holding the reaction, hand on ${subj.poss} chest, in complete silence.`,
+    `At 00:02.000 ${subj.s} turns ${subj.poss} face to the camera and brings ${subj.poss} open palm to ${subj.poss} cheek.`,
+    `At 00:02.500 ${subj.s} says: "${line}"`,
+    'Subtle realistic motion, stable identity and background.',
+  ].join(' ');
+}
+
 /** NOTE 2026-08-31: NOT USABLE with end_image_url — fal rejects the combo
  *  (HTTP 422 "End Image Url is not supported with Multi Prompt"). Kept for
  *  the record; the conveyor uses single prompt + END anchor + QC re-roll.

@@ -4,42 +4,41 @@
  *  output/hooks/<id>/state.json is the single source of truth; re-runs resume
  *  and never repay a completed step.
  *
- *  Run: bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json [--dry-run] [--max-spend 10]
+ *  Run: bun run apps/api/src/scripts/hook-conveyor/run-hook-batch.ts --batch hooks-batch.json [--dry-run] [--max-spend 10] [--video-model kling|h3max]
  */
-import { existsSync } from 'node:fs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { loadBatchFile, type HookVariant } from './batch.ts';
 import { initialState, loadState, nextAction, saveState, type VariantState } from './state.ts';
 import { generateFrames } from './stages/frames.ts';
 import { qcVideo } from './stages/qc.ts';
 import { stsRevoice } from './stages/revoice.ts';
-import { generateVideo } from './stages/video.ts';
+import { generateVideo, quotedVideoCostUsd, VIDEO_MODELS, type VideoModelId } from './stages/video.ts';
 import { loadEnvChain, safeDiagnostic } from './util.ts';
 
 // This file sits one level deeper than the old CLIs: five levels up, not four.
 const ROOT = resolve(import.meta.dir, '../../../../..');
-/** Quoted cost per paid stage, used by --dry-run and --max-spend. */
-const QUOTED_COST_USD = { frames: 0.14, video: 0.63, revoice: 0.01 } as const;
+/** Quoted cost per paid stage, used by --dry-run and --max-spend.
+ *  frames/revoice are model-independent; video is quoted per --video-model. */
+function quotedCosts(videoModel: VideoModelId): { frames: number; video: number; revoice: number } {
+  return { frames: 0.14, video: quotedVideoCostUsd(videoModel), revoice: 0.01 };
+}
 /** QC re-roll bound: a variant gets at most this many paid video takes.
  *  QC transcription costs are small and tracked via qc.costUsd, not quoted. */
 const MAX_VIDEO_TAKES = 3;
 
-/** Moves a rejected take's artifacts into take<N>/ so the variant dir holds
- *  only the current take (user decision 2026-08-31: no pile-ups in one dir). */
-async function archiveTake(dir: string, take: number): Promise<void> {
-  const takeDir = resolve(dir, `take${take}`);
-  await mkdir(takeDir, { recursive: true });
-  for (const name of ['hook_v3pro_source.mp4', 'source_audio.wav', 'revoice_sts.mp3', 'final.mp4']) {
-    const from = resolve(dir, name);
-    if (existsSync(from)) await rename(from, join(takeDir, name));
-  }
+/** Take dir for one paid video attempt (user decision 2026-08-31: every
+ *  take lives in its own take<N>/ from birth — the variant root holds only
+ *  frames + state.json; a re-roll can never overwrite a previous take). */
+function takeDirOf(dir: string, take: number): string {
+  return resolve(dir, `take${take}`);
 }
 
 interface Args {
   batch: string;
   dryRun: boolean;
   maxSpend: number | null;
+  videoModel: VideoModelId;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -63,7 +62,11 @@ function parseArgs(argv: string[]): Args {
   if (maxSpend !== null && (!Number.isFinite(maxSpend) || maxSpend <= 0)) {
     throw new Error('USAGE: --max-spend must be a positive number');
   }
-  return { batch, dryRun: argv.includes('--dry-run'), maxSpend };
+  const videoModelRaw = get('--video-model') ?? 'kling';
+  if (!(videoModelRaw in VIDEO_MODELS)) {
+    throw new Error(`USAGE: --video-model must be one of ${Object.keys(VIDEO_MODELS).join(', ')}`);
+  }
+  return { batch, dryRun: argv.includes('--dry-run'), maxSpend, videoModel: videoModelRaw as VideoModelId };
 }
 
 /** Runs one stage of one variant; updates state in place. Caller persists. */
@@ -71,6 +74,7 @@ async function runStage(
   state: VariantState,
   stage: 'frames' | 'video' | 'revoice',
   variant: HookVariant,
+  videoModel: VideoModelId,
 ): Promise<void> {
   const dir = resolve(ROOT, 'output/hooks', state.id);
   await mkdir(dir, { recursive: true });
@@ -89,7 +93,7 @@ async function runStage(
     if (!result) throw new Error('frames stage returned null outside dry-run');
     state.artifacts.framesRaw = result.rawPath;
     state.artifacts.frames = result.reviewPath;
-    state.spendUsd += result.exactCostUsd ?? QUOTED_COST_USD.frames;
+    state.spendUsd += result.exactCostUsd ?? quotedCosts(videoModel).frames;
     state.stage = 'video';
     return;
   }
@@ -97,15 +101,21 @@ async function runStage(
     const framesManifest = JSON.parse(
       await Bun.file(resolve(dir, 'frames-manifest.json')).text(),
     ) as { frames: { START: { path: string; sha256: string }; END: { path: string } } };
+    // Every take is BORN in its own take<N>/ — the variant root holds only
+    // frames + state.json; a re-roll can never overwrite a previous take.
+    const take = (state.attempts?.video ?? 0) + 1;
+    const takeDir = takeDirOf(dir, take);
+    await mkdir(takeDir, { recursive: true });
     const result = await generateVideo({
       startFramePath: framesManifest.frames.START.path,
       startFrameSha256: framesManifest.frames.START.sha256,
       endFramePath: framesManifest.frames.END.path,
       line: variant.line,
       subject: variant.subject,
-      outDir: dir,
+      outDir: takeDir,
       storagePrefix: `hook-conveyor/${state.id}`,
       resumeRequestId: state.requestIds.video,
+      model: videoModel,
       onRequestId: async (id) => {
         state.requestIds.video = id;
         await persist();
@@ -116,19 +126,17 @@ async function runStage(
 
     // Automated QC (user decision 2026-08-31): verify the take instead of
     // trusting the generative lottery — TIMING (no speech before shot 2)
-    // + TEXT (transcript must equal the line). A defect is archived under
-    // take<N>/ and re-rolled, bounded by MAX_VIDEO_TAKES and --max-spend.
-    const take = (state.attempts?.video ?? 0) + 1;
+    // + TEXT (transcript must equal the line). A defect stays in its take<N>/
+    // and the stage re-rolls, bounded by MAX_VIDEO_TAKES and --max-spend.
     const qc = await qcVideo({
       videoPath: result.videoPath,
-      outDir: dir,
+      outDir: takeDir,
       expectedLine: variant.line,
     });
     state.spendUsd += qc.costUsd;
-    await writeFile(join(dir, `qc-take${take}.json`), JSON.stringify(qc, null, 2));
+    await writeFile(join(takeDir, 'qc.json'), JSON.stringify(qc, null, 2));
     state.attempts = { ...state.attempts, video: take };
     if (!qc.ok) {
-      await archiveTake(dir, take);
       delete state.artifacts.video;
       delete state.requestIds.video; // next take must be a fresh paid request
       await persist();
@@ -147,10 +155,10 @@ async function runStage(
   const result = await stsRevoice({
     videoPath: state.artifacts.video!,
     voiceId: variant.voice,
-    outDir: dir,
+    outDir: takeDirOf(dir, state.attempts?.video ?? 1),
   });
   state.artifacts.final = result.finalPath;
-  state.spendUsd += QUOTED_COST_USD.revoice;
+  state.spendUsd += quotedCosts(videoModel).revoice;
   state.stage = 'done';
 }
 
@@ -160,7 +168,8 @@ async function main(): Promise<void> {
   const variants = await loadBatchFile(args.batch);
 
   if (args.dryRun) {
-    const perVariant = QUOTED_COST_USD.frames + QUOTED_COST_USD.video + QUOTED_COST_USD.revoice;
+    const costs = quotedCosts(args.videoModel);
+    const perVariant = costs.frames + costs.video + costs.revoice;
     console.log(
       JSON.stringify(
         {
@@ -196,7 +205,7 @@ async function main(): Promise<void> {
     for (;;) {
       const action = nextAction(state);
       if (action.type === 'done') break;
-      const quoted = QUOTED_COST_USD[action.stage];
+      const quoted = quotedCosts(args.videoModel)[action.stage];
       if (args.maxSpend !== null && batchSpend + quoted > args.maxSpend) {
         console.log(
           `[budget] stopping: $${batchSpend.toFixed(2)} spent, next stage ${action.stage} quotes $${quoted} over --max-spend $${args.maxSpend}`,
@@ -206,7 +215,7 @@ async function main(): Promise<void> {
       state.failed = null;
       await saveState(dir, state);
       try {
-        await runStage(state, action.stage, v);
+        await runStage(state, action.stage, v, args.videoModel);
       } catch (error) {
         state.failed = {
           at: new Date().toISOString(),
