@@ -100,3 +100,24 @@ describe('videoShots', () => {
     expect(shots[1]!.prompt).toContain('says: "bro… are you seeing this?"');
   });
 });
+
+describe('contactSheetPrompt gaze', () => {
+  const variant = { id: 'H01V03', persona: 'olive skin, wavy hair', background: 'living room', line: 'wait, what is that?' };
+  test('omitted gaze keeps the byte-identical left-gaze prompt', () => {
+    const prompt = contactSheetPrompt(variant);
+    expect(prompt).toContain('turned off to her LEFT');
+    expect(prompt).toContain('from that same left side');
+  });
+  test('gaze "right" mirrors the off-camera side only', () => {
+    const prompt = contactSheetPrompt({ ...variant, gaze: 'right' as const });
+    expect(prompt).toContain('turned off to her RIGHT');
+    expect(prompt).toContain('from that same right side');
+    expect(prompt).not.toContain('her LEFT');
+    expect(prompt).toContain('identical and NOT mirrored');
+  });
+  test('gaze "right" + man swaps both pronouns and side', () => {
+    const prompt = contactSheetPrompt({ ...variant, subject: 'man' as const, gaze: 'right' as const });
+    expect(prompt).toContain('turned off to his RIGHT');
+    expect(prompt).toContain('from that same right side');
+  });
+});

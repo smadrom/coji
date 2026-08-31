@@ -67,6 +67,13 @@ export function contactSheetPrompt(variant?: HookVariant): string {
     // Pronoun swap for the fixed choreography lines (her chest, her LEFT, she turns).
     scene = scene.replace(/\bher\b/g, () => subj.poss).replace(/\bshe\b/g, () => subj.s);
   }
+  if ((variant.gaze ?? 'left') === 'right') {
+    // Mirror the off-camera side: START gaze and the END turn origin swap
+    // left -> right (cards V01/V03/V05 look right). Geometry lock untouched.
+    scene = scene
+      .replace(`turned off to ${subj.poss} LEFT`, () => `turned off to ${subj.poss} RIGHT`)
+      .replace('from that same left side', () => 'from that same right side');
+  }
   const purity =
     subj.noun === 'woman'
       ? PURITY_BLOCK

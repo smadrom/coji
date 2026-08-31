@@ -12,10 +12,16 @@ export interface HookVariant {
   voice?: string;
   /** Avatar subject; drives pronouns in the fixed prompt blocks. Default woman. */
   subject?: SubjectId;
+  /** START-frame off-camera gaze side (cards V01/V03/V05 = right, V02/V04 =
+   *  left). Default 'left' keeps every historical prompt byte-identical. */
+  gaze?: GazeSide;
 }
 
 export const SUBJECT_IDS = ['woman', 'man'] as const;
 export type SubjectId = (typeof SUBJECT_IDS)[number];
+
+export const GAZE_SIDES = ['left', 'right'] as const;
+export type GazeSide = (typeof GAZE_SIDES)[number];
 
 /** ~2s of speech; must fit the 5s video after the held-surprise beat. */
 export const MAX_LINE_CHARS = 120;
@@ -50,6 +56,14 @@ export function parseBatch(raw: unknown): HookVariant[] {
         `BATCH_INVALID: ${where}.subject must be one of ${SUBJECT_IDS.join(', ')}`,
       );
     }
+    if (
+      fields.gaze !== undefined &&
+      !GAZE_SIDES.includes(fields.gaze as (typeof GAZE_SIDES)[number])
+    ) {
+      throw new Error(
+        `BATCH_INVALID: ${where}.gaze must be one of ${GAZE_SIDES.join(', ')}`,
+      );
+    }
     const variant: HookVariant = {
       id: (fields.id as string).trim(),
       persona: (fields.persona as string).trim(),
@@ -57,6 +71,7 @@ export function parseBatch(raw: unknown): HookVariant[] {
       line: (fields.line as string).trim(),
       ...(typeof fields.voice === 'string' ? { voice: fields.voice.trim() } : {}),
       ...(fields.subject !== undefined ? { subject: fields.subject as HookVariant['subject'] } : {}),
+      ...(fields.gaze !== undefined ? { gaze: fields.gaze as HookVariant['gaze'] } : {}),
     };
     if (!ID_PATTERN.test(variant.id)) {
       throw new Error(`BATCH_INVALID: ${where}.id "${variant.id}" is unsafe for a directory name`);
