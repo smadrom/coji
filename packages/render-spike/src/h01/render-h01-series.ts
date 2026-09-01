@@ -47,10 +47,10 @@ interface SeriesVariant {
 // apps/api/src/scripts/h01-series/assemble-h01-series.ts.
 const SERIES: SeriesVariant[] = [
   { variant: 'H01V01', take: 2, gameplayFile: 'Freecash_061_Parking_V1_1080x1920_24112025.mp4', rangeStartSec: 17.264, rangeEndSec: 30.04, presetId: 'S01' },
-  { variant: 'H01V02', take: 3, gameplayFile: 'Freecash_037_PingPongV3_EN_1080x1920_13102025.mp4', rangeStartSec: 0, rangeEndSec: 15.2 },
-  { variant: 'H01V03', take: 5, gameplayFile: 'Freecash_030_ScratchV1_EN_1080x1920_22092025.mp4', rangeStartSec: 3.8, rangeEndSec: 18.8 },
-  { variant: 'H01V04', take: 3, gameplayFile: 'Freecash_042_WheelsV1_EN_1080x1920_20102025.mp4', rangeStartSec: 0, rangeEndSec: 15.0 },
-  { variant: 'H01V05', take: 2, gameplayFile: 'Freecash_043_Match3V1_EN_1080x1920_20102025.mp4', rangeStartSec: 2.0, rangeEndSec: 16.8 },
+  { variant: 'H01V02', take: 3, gameplayFile: 'Freecash_037_PingPongV3_EN_1080x1920_13102025.mp4', rangeStartSec: 9.8, rangeEndSec: 25.0 },
+  { variant: 'H01V03', take: 5, gameplayFile: 'Freecash_030_ScratchV1_EN_1080x1920_22092025.mp4', rangeStartSec: 14.967, rangeEndSec: 29.967 },
+  { variant: 'H01V04', take: 3, gameplayFile: 'Freecash_042_WheelsV1_EN_1080x1920_20102025.mp4', rangeStartSec: 17.167, rangeEndSec: 32.167 },
+  { variant: 'H01V05', take: 2, gameplayFile: 'Freecash_043_Match3V1_EN_1080x1920_20102025.mp4', rangeStartSec: 8.867, rangeEndSec: 23.667 },
 ];
 
 function probeSeconds(path: string): number {

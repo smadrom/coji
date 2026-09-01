@@ -75,29 +75,40 @@ const JOBS: VariantJob[] = [
     variant: 'H01V02', take: 3, opener: 'HOLD UP…',
     assetId: 'GP-FC-002', gameplayFile: 'Freecash_037_PingPongV3_EN_1080x1920_13102025.mp4',
     gameplaySha256: 'd54d442cb9e6c124fa6b7aad022ad79cf0c0fd96fb6a6e8d3c9096652208acb5',
-    range: '00:00.0-00:15.2', rangeStartSec: 0, rangeEndSec: 15.2,
+    range: '00:09.8-00:25.0', rangeStartSec: 9.8, rangeEndSec: 25.0,
+    rangeNote:
+      'v19 (2026-09-01): end-aligned to source END (25.0s) per Bogdan end-align rule, ' +
+      'same 15.2s segment as the approved start-aligned cut. Also fixes the bed: ' +
+      'bedStart = 9.8 - hookSeconds is now positive, so music is audible from 0:00 ' +
+      'without the adelay workaround.',
   },
   {
     variant: 'H01V03', take: 5, opener: 'WAIT…',
     assetId: 'GP-FC-003', gameplayFile: 'Freecash_030_ScratchV1_EN_1080x1920_22092025.mp4',
     gameplaySha256: '759c0666115d24a680e48a92529ebf5f09588cdecc5e521210a942db7f4e98d1',
-    range: '00:03.8-00:18.8', rangeStartSec: 3.8, rangeEndSec: 18.8,
+    range: '00:14.97-00:29.97', rangeStartSec: 14.967, rangeEndSec: 29.967,
+    rangeNote:
+      'v19 (2026-09-01): end-aligned to source END (29.967s), same 15.0s segment. ' +
+      'Bed audible from 0:00 (positive bedStart).',
   },
   {
     variant: 'H01V04', take: 3, opener: 'OKAY…',
     assetId: 'GP-FC-005', gameplayFile: 'Freecash_042_WheelsV1_EN_1080x1920_20102025.mp4',
     gameplaySha256: 'b62330ccc67462af443a8ce552fd84b77b432f9a52084a6f18e3b424aa93df24',
-    range: '00:00.0-00:15.0', rangeStartSec: 0, rangeEndSec: 15.0,
+    range: '00:17.17-00:32.17', rangeStartSec: 17.167, rangeEndSec: 32.167,
+    rangeNote:
+      'v19 (2026-09-01): end-aligned to source END (32.167s), same 15.0s segment. ' +
+      'Bed audible from 0:00 (positive bedStart).',
   },
   {
     variant: 'H01V05', take: 2, opener: 'NO SERIOUSLY…',
     assetId: 'GP-FC-006', gameplayFile: 'Freecash_043_Match3V1_EN_1080x1920_20102025.mp4',
     gameplaySha256: 'a3276e541acec027705e77b7ecdd119871464f773a0a5ca9b3aecee1f3069540',
-    range: '00:02.0-00:16.8', rangeStartSec: 2.0, rangeEndSec: 16.8,
+    range: '00:08.87-00:23.67', rangeStartSec: 8.867, rangeEndSec: 23.667,
     rangeNote:
-      'Extended beyond recommended_clip_ranges (00:02.0-00:14.8) to 14.8s so the full narration ' +
-      'body fits: with a 12.8s segment the final "Follow to see what our test finds" phrase was ' +
-      'cut off at 17.955s. Asset is 23.7s, so 00:02.0-00:16.8 is valid. Internal test render only.',
+      'v19 (2026-09-01): end-aligned to source END (23.667s), same 14.8s segment. ' +
+      'Bed audible from 0:00 (positive bedStart). Supersedes the 00:02.0-00:16.8 cut ' +
+      '(extended for narration fit) — segment length kept, window moved to the endcard.',
   },
 ];
 
