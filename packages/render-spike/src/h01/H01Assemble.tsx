@@ -12,7 +12,7 @@
  */
 import { AbsoluteFill, Audio, OffthreadVideo, Series, continueRender, delayRender, useCurrentFrame, useVideoConfig } from 'remotion';
 import { useEffect, useState } from 'react';
-import { CaptionBlock, DisclosureBar, activeCue, type CaptionCue } from './H01Captions.tsx';
+import { CaptionBlock, DisclosureBar, activeCue, type CaptionCue, type CaptionStyleConfig } from './H01Captions.tsx';
 
 export interface H01AssembleProps {
   hookSrc: string;
@@ -24,6 +24,8 @@ export interface H01AssembleProps {
   cues: CaptionCue[];
   hookFrames: number;
   gameplayFrames: number;
+  /** Per-iteration caption style; omit for the approved v18 default. */
+  styleConfig?: CaptionStyleConfig;
 }
 
 /** Fit into 1080x1840 under the 80px disclosure bar, black padding. */
@@ -57,6 +59,7 @@ export const H01Assemble: React.FC<H01AssembleProps> = ({
   cues,
   hookFrames,
   gameplayFrames,
+  styleConfig,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -90,7 +93,7 @@ export const H01Assemble: React.FC<H01AssembleProps> = ({
       </Series>
       <Audio src={audioSrc} />
       <DisclosureBar />
-      {active ? <CaptionBlock cue={active} /> : null}
+      {active ? <CaptionBlock cue={active} styleConfig={styleConfig} /> : null}
     </AbsoluteFill>
   );
 };

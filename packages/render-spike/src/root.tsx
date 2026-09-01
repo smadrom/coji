@@ -42,7 +42,8 @@ export const RemotionRoot: React.FC = () => {
         defaultProps={{ videoSrc: '', fontUrl: '', cues: [] } as Record<string, unknown>}
       />
       {/* FULL Remotion assembly (hook + gameplay trim + captions + audio mix
-          input); props from h01/render-h01-full.ts. 538 frames = 17.933s. */}
+          input); props from h01/render-h01-series.ts. Duration computed from
+          per-variant hook/gameplay frame counts. */}
       <Composition
         id="H01Assemble"
         component={H01Assemble as unknown as React.FC<Record<string, unknown>>}
@@ -62,6 +63,10 @@ export const RemotionRoot: React.FC = () => {
             gameplayFrames: 383,
           } as Record<string, unknown>
         }
+        calculateMetadata={({ props }) => ({
+          durationInFrames:
+            (props.hookFrames as number) + (props.gameplayFrames as number),
+        })}
       />
     </>
   );
