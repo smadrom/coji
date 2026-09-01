@@ -5,6 +5,8 @@
  */
 import { Composition } from 'remotion';
 import { CLIP_DURATION, Composite, FPS, HEIGHT, SolidClip, WIDTH } from './compositions.tsx';
+import { H01Captions } from './h01/H01Captions.tsx';
+import { H01Assemble } from './h01/H01Assemble.tsx';
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -27,6 +29,39 @@ export const RemotionRoot: React.FC = () => {
         width={WIDTH}
         height={HEIGHT}
         defaultProps={{ clipSrc: '', audioSrc: '' } as Record<string, unknown>}
+      />
+      {/* H01V01 final with CSS-shadow captions; cues/video come via inputProps
+          from h01/render-h01.ts. Duration = NOSUBS master (536 frames @30fps). */}
+      <Composition
+        id="H01Captions"
+        component={H01Captions as unknown as React.FC<Record<string, unknown>>}
+        durationInFrames={536}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={{ videoSrc: '', fontUrl: '', cues: [] } as Record<string, unknown>}
+      />
+      {/* FULL Remotion assembly (hook + gameplay trim + captions + audio mix
+          input); props from h01/render-h01-full.ts. 538 frames = 17.933s. */}
+      <Composition
+        id="H01Assemble"
+        component={H01Assemble as unknown as React.FC<Record<string, unknown>>}
+        durationInFrames={538}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={
+          {
+            hookSrc: '',
+            gameplaySrc: '',
+            gameplayStartFrame: 0,
+            audioSrc: '',
+            fontUrl: '',
+            cues: [],
+            hookFrames: 155,
+            gameplayFrames: 383,
+          } as Record<string, unknown>
+        }
       />
     </>
   );
