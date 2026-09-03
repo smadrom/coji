@@ -78,6 +78,12 @@ export interface AssembleOptions {
   /** Hook caption override: real word timings (e.g. forced alignment of a TTS
    *  hook) instead of the fixed H01V01-era karaoke times. */
   hookOverride?: { words: string[]; times: Array<[number, number]> };
+  /** Static gain (dB) on the hook narration stem, applied BEFORE the concat
+   *  and the bed mix (2026-09-03 voicetest3: STS hook of a calm H3Max source
+   *  sits ~5-6 LU under the energetic TTS body — Bogdan: "use STS and just
+   *  raise the volume"). Sidechain keys off the boosted narration, so ducking
+   *  stays correct. */
+  hookGainDb?: number;
   /** Label recorded into manifest.hook.voice. */
   hookVoiceLabel?: string;
   /** Extra top-level fields merged into the manifest. */
@@ -438,12 +444,15 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
   const bodySeconds = masterSeconds - bodyFromSeconds;
   const totalSeconds = hookSeconds + gameplaySeconds;
 
-  // 1. Continuous narration: hook audio + body from the narration master.
+  // 1. Continuous narration: hook audio (optionally gained, see
+  // AssembleOptions.hookGainDb) + body from the narration master.
   const hookAudioPath = join(workDir, 'narration_hook.wav');
   execFileSync(resolveFfmpegPath(), [
     '-y', '-loglevel', 'error',
     '-i', hookNarrationSrc,
-    '-vn', '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
+    '-vn',
+    ...(opts.hookGainDb ? ['-af', `volume=${opts.hookGainDb.toFixed(1)}dB`] : []),
+    '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
     hookAudioPath,
   ]);
   const narrationPath = join(workDir, 'narration_full.wav');
@@ -489,6 +498,7 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
     narrationIntegratedLufs: narrationLufs,
     bedTarget: `bed ≈ narration − ${BED_BELOW_NARRATION_LU} LU (pre-duck), mix ≈ ${TARGET_MIX_LUFS} LUFS integrated`,
   };
+  if (opts.hookGainDb) audioQc.hookGainDb = opts.hookGainDb;
   let bedGainFilter: string;
   if (job.locked) {
     bedGainFilter = 'volume=0.42';
