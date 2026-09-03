@@ -50,16 +50,22 @@ export const PRESETS: StylePreset[] = [
     id: 'S03',
     seed: 303,
     style: {
-      fontFamily: 'Impact, sans-serif',
-      fontSize: 110,
-      bottom: 380,
-      highlightColor: '#FF3B5C',
+      fontFamily: "Impact, 'Arial Black', sans-serif",
+      fontSize: 108,
+      bottom: 360,
+      highlightColor: '#8B5CF6',
       italic: false,
     },
     hypothesis:
-      'Выбрала Impact и красный акцент: максимально «нативный» мемный вид TikTok, ' +
-      'красный даёт срочность, крупный прямой кегль — для скролла мимо экрана.',
-    verdict: 'OK, reserved for other iterations (Bogdan 2026-09-01)',
+      'Карточка H01V03 требует «Meme uppercase»: белый капс с жирной чёрной ' +
+      'обводкой/тенью — эталонный мемный вид TikTok, максимальный контраст на ' +
+      'пёстром геймплее. Impact — самый «нативный» мемный шрифт платформы, ' +
+      'прямой (без курсива) и узкий, поэтому крупный кегль не вылезает за ' +
+      'края. Хайлайт #8B5CF6 (фиолетовый) вместо красного: геймплей V03 ' +
+      '(Scratch/PingPong) построен на пурпурно-синей палитре, акцент ' +
+      'связывается с картинкой, а не кричит поверх неё; срочность тут не ' +
+      'нужна — тон варианта «любопытное удивление», а не тревога.',
+    verdict: 'TEST for H01V03-VOICETEST-20260903 (per-variant caption styles, Bogdan 2026-09-03)',
   },
 ];
 

@@ -12,6 +12,7 @@
  * the frozen style params/hypothesis.
  */
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { bundle } from '@remotion/bundler';
@@ -43,15 +44,30 @@ interface SeriesVariant {
   presetId?: string;
 }
 
-// Ranges/takes mirror the approved JOBS table in
-// apps/api/src/scripts/h01-series/assemble-h01-series.ts.
-const SERIES: SeriesVariant[] = [
-  { variant: 'H01V01', take: 2, gameplayFile: 'Freecash_061_Parking_V1_1080x1920_24112025.mp4', rangeStartSec: 17.264, rangeEndSec: 30.04, presetId: 'S01' },
-  { variant: 'H01V02', take: 3, gameplayFile: 'Freecash_037_PingPongV3_EN_1080x1920_13102025.mp4', rangeStartSec: 9.8, rangeEndSec: 25.0 },
-  { variant: 'H01V03', take: 5, gameplayFile: 'Freecash_030_ScratchV1_EN_1080x1920_22092025.mp4', rangeStartSec: 14.967, rangeEndSec: 29.967 },
-  { variant: 'H01V04', take: 3, gameplayFile: 'Freecash_042_WheelsV1_EN_1080x1920_20102025.mp4', rangeStartSec: 17.167, rangeEndSec: 32.167 },
-  { variant: 'H01V05', take: 2, gameplayFile: 'Freecash_043_Match3V1_EN_1080x1920_20102025.mp4', rangeStartSec: 8.867, rangeEndSec: 23.667 },
-];
+// Single source of truth: variants.json next to assemble-h01-series.ts
+// (ranges auto-filled by produce-h01.ts via detect-endcard.ts; V01 locked).
+const VARIANTS_JSON = join(
+  REPO, 'apps', 'api', 'src', 'scripts', 'h01-series', 'variants.json',
+);
+
+interface VariantsJson {
+  meta: { presetDefault: string };
+  variants: Array<SeriesVariant & { presetId?: string }>;
+}
+
+function loadSeries(): SeriesVariant[] {
+  const f = JSON.parse(readFileSync(VARIANTS_JSON, 'utf8')) as VariantsJson;
+  return f.variants.map((v) => ({
+    variant: v.variant,
+    take: v.take,
+    gameplayFile: v.gameplayFile,
+    rangeStartSec: v.rangeStartSec,
+    rangeEndSec: v.rangeEndSec,
+    presetId: v.presetId ?? f.meta.presetDefault,
+  }));
+}
+
+const SERIES: SeriesVariant[] = loadSeries();
 
 function probeSeconds(path: string): number {
   const out = execFileSync(FFPROBE, [
@@ -63,13 +79,18 @@ function probeSeconds(path: string): number {
 }
 
 async function renderVariant(serveUrl: string, v: SeriesVariant) {
-  const videoId = `${v.variant}-FINAL-${FINAL_DATE}`;
+  // H01_VIDEO_ID (2026-09-03 voicetest flow): assemble/render under a custom
+  // videoId (own work dir, own output name) without touching series finals.
+  const videoIdOverride = process.env.H01_VIDEO_ID;
+  const videoId = videoIdOverride ?? `${v.variant}-FINAL-${FINAL_DATE}`;
   const hookPath = join(REPO, 'output', 'hooks', 'h01-series', v.variant, `take${v.take}`, 'final.mp4');
   const gameplayPath = `${GAMEPLAY_DIR}/${v.gameplayFile}`;
   const workDir = join(FINALS, 'work', videoId);
   const audioPath = join(workDir, 'audio_mixed.wav');
   const assPath = join(workDir, 'burn.ass');
-  const outPath = join(FINALS, `${videoId}-REMOTION-FULL.mp4`);
+  const outPath = videoIdOverride
+    ? join(FINALS, `${videoId}.mp4`)
+    : join(FINALS, `${videoId}-REMOTION-FULL.mp4`);
 
   const hookSeconds = probeSeconds(hookPath);
   const hookFrames = Math.round(hookSeconds * FPS);

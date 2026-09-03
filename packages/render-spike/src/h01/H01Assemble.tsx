@@ -9,6 +9,10 @@
  * Audio: the pre-mixed track (narration + sidechain-ducked gameplay bed) from
  * the ffmpeg pipeline work dir — Remotion has no sidechain compressor, so the
  * mix stays an input. Everything else is Remotion-native.
+ * 2026-09-03: both OffthreadVideo segments are MUTED — they were leaking the
+ * hook take's own voice and the gameplay's original (hot) audio on top of the
+ * pre-mixed track (V03 final measured −10.8 LUFS vs −19 mix; root cause of
+ * "music drowns the voice" in the 2026-09-02 feedback doc).
  */
 import { AbsoluteFill, Audio, OffthreadVideo, Series, continueRender, delayRender, useCurrentFrame, useVideoConfig } from 'remotion';
 import { useEffect, useState } from 'react';
@@ -78,12 +82,13 @@ export const H01Assemble: React.FC<H01AssembleProps> = ({
       <Series>
         <Series.Sequence durationInFrames={hookFrames}>
           <Segment>
-            <OffthreadVideo src={hookSrc} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+            <OffthreadVideo muted src={hookSrc} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </Segment>
         </Series.Sequence>
         <Series.Sequence durationInFrames={gameplayFrames}>
           <Segment>
             <OffthreadVideo
+              muted
               src={gameplaySrc}
               startFrom={gameplayStartFrame}
               style={{ width: '100%', height: '100%', objectFit: 'contain' }}

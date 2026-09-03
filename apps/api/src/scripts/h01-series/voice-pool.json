@@ -1,0 +1,70 @@
+{
+  "meta": {
+    "purpose": "Pool of ElevenLabs voices for H01-series narration. A variant's voice is picked from this pool (random or manual) instead of the old fixed Matilda STS revoice.",
+    "source": "Candidates sent by Bogdan from the motion designer, 2026-09-02/03. All except Matilda are community/shared library voices and must be added to the account's My Voices before API use (external change -> needs Bogdan GO).",
+    "selection": "random per variant (Bogdan 2026-09-03); one voice identity must stay constant within a single video (hook + body)",
+    "model": "eleven_v3 with emotional audio tags (planned; replaces STS which kept H3Max's flat prosody)",
+    "status": "2026-09-03: Course Creator (4v4Aiul4nRXeh3c3syXm) added to My Voices and tested in H01V03-VOICETEST-20260903 (TTS eleven_v3 body + STS hook); other candidates not yet added"
+  },
+  "voices": [
+    {
+      "voiceId": "XrExE9yKIg1WjnnlVkGX",
+      "name": "Matilda - Knowledgable, Professional",
+      "character": "professional, informative/educational alto (current voice, flagged as too robotic)",
+      "category": "premade",
+      "inAccount": true,
+      "role": "fallback_baseline"
+    },
+    {
+      "voiceId": "Fc5CaIGWKvLHapoOSM2K",
+      "name": "Professional Speaker, Coach, Podcast Host",
+      "character": "female, uplifting, energetic, motivational",
+      "category": "community",
+      "inAccount": false,
+      "sourceUrl": "https://elevenlabs.io/voices/Fc5CaIGWKvLHapoOSM2K"
+    },
+    {
+      "voiceId": "0i0eaL5A0pznTa4q5uxk",
+      "name": "Nayva (Social Media)",
+      "character": "clear, conversational, engaging; social media / eLearning",
+      "category": "community",
+      "inAccount": false,
+      "sourceUrl": "https://elevenlabs.io/voices/0i0eaL5A0pznTa4q5uxk"
+    },
+    {
+      "voiceId": "4v4Aiul4nRXeh3c3syXm",
+      "name": "Course Creator",
+      "character": "40yo mom, upbeat, energetic, inspiring",
+      "category": "community",
+      "inAccount": true,
+      "testedIn": "H01V03-VOICETEST-20260903",
+      "accountName": "Course Creator (Stephanie) - H01 V03 test",
+      "addedToAccount": "2026-09-03 (public_owner_id ab88112b…04ffee, via /v1/voices/add/{owner}/{id})",
+      "sourceUrl": "https://elevenlabs.io/voices/4v4Aiul4nRXeh3c3syXm"
+    },
+    {
+      "voiceId": "o9yXv9EFSasRrRM3x6xK",
+      "name": "Confident, Sly, Sultry",
+      "character": "confident, sly, hint of a smirk, in charge",
+      "category": "community",
+      "inAccount": false,
+      "sourceUrl": "https://elevenlabs.io/voices/o9yXv9EFSasRrRM3x6xK"
+    },
+    {
+      "voiceId": "JSWO6cw2AyFE324d5kEr",
+      "name": "Carolyn Scarlett Jo",
+      "character": "cool textured TV-pro voice; audiobook/podcast/social",
+      "category": "community",
+      "inAccount": false,
+      "sourceUrl": "https://elevenlabs.io/voices/JSWO6cw2AyFE324d5kEr"
+    },
+    {
+      "voiceId": "Q86KUByuoHsuv9sOa4NX",
+      "name": "Ideal for Social Media",
+      "character": "social-media optimized (per library listing)",
+      "category": "community",
+      "inAccount": false,
+      "sourceUrl": "https://elevenlabs.io/voices/Q86KUByuoHsuv9sOa4NX"
+    }
+  ]
+}

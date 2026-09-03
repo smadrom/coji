@@ -152,7 +152,7 @@ export const H01Captions: React.FC<H01CaptionsProps> = ({ videoSrc, fontUrl, cue
   return (
     <AbsoluteFill style={{ backgroundColor: 'black' }}>
       <style>{`@font-face { font-family: 'Montserrat'; src: url('${fontUrl}'); font-weight: 800; }`}</style>
-      <OffthreadVideo src={videoSrc} />
+      <OffthreadVideo muted src={videoSrc} />
       <DisclosureBar />
       {active ? <CaptionBlock cue={active} styleConfig={styleConfig} /> : null}
     </AbsoluteFill>

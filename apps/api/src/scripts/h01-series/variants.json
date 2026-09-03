@@ -1,0 +1,81 @@
+{
+  "meta": {
+    "bodyFromSeconds": 5.524,
+    "playoutSeconds": 0.3,
+    "endcardTailSeconds": 3.1,
+    "presetDefault": "S01",
+    "note": "Single source of truth for the H01 series. produce-h01.ts auto-fills range*/rangeNote via detect-endcard.ts unless locked=true (V01 keeps the Bogdan-approved manual range)."
+  },
+  "variants": [
+    {
+      "variant": "H01V01",
+      "take": 2,
+      "opener": "AH GIRL",
+      "presetId": "S01",
+      "locked": true,
+      "assetId": "GP-FC-001",
+      "gameplayFile": "Freecash_061_Parking_V1_1080x1920_24112025.mp4",
+      "gameplaySha256": "1bb11a9e631be72aa159f3800c70b00ff9bd96e5ef711d9b5464a9d5ca68385b",
+      "range": "00:17.26-00:30.04",
+      "rangeStartSec": 17.264,
+      "rangeEndSec": 30.04,
+      "rangeNote": "End-aligned to source ENDCARD per Bogdan 2026-09-01 14:32; structure: cars->WINNER->cashout UI->endcard. T_end = end of source file (30.04s) so the video closes on the source endcard. v12: segment shortened to 12.776s = measured narration body (18.000s master - 5.524s, \"Ad:\" sentence removed per Bogdan 16:08) + ~0.3s playout; WINNER (~22s source) lands ~9.9s into the video. Far outside recommended_clip_ranges (00:00.0-00:22.2) — fine for an internal test render. LOCKED: approved reference, do not auto-recompute."
+    },
+    {
+      "variant": "H01V02",
+      "take": 3,
+      "opener": "HOLD UP…",
+      "presetId": "S01",
+      "locked": false,
+      "assetId": "GP-FC-002",
+      "gameplayFile": "Freecash_037_PingPongV3_EN_1080x1920_13102025.mp4",
+      "gameplaySha256": "d54d442cb9e6c124fa6b7aad022ad79cf0c0fd96fb6a6e8d3c9096652208acb5",
+      "range": "00:08.35-00:21.12",
+      "rangeStartSec": 8.348,
+      "rangeEndSec": 21.124,
+      "rangeNote": "auto (2026-09-02, produce-h01.ts + detect-endcard.ts): endcard appearance detected at 18.02s (plateau diff 74.1), T_end = appearance + 3.1s tail = 21.12s, segment 12.776s = narration body 12.476s + 0.3s playout (V01 recipe). Ends on the source endcard, last frame is the endcard."
+    },
+    {
+      "variant": "H01V03",
+      "take": 5,
+      "opener": "WAIT…",
+      "presetId": "S03",
+      "locked": false,
+      "assetId": "GP-FC-003",
+      "gameplayFile": "Freecash_030_ScratchV1_EN_1080x1920_22092025.mp4",
+      "gameplaySha256": "759c0666115d24a680e48a92529ebf5f09588cdecc5e521210a942db7f4e98d1",
+      "range": "00:16.13-00:28.59",
+      "rangeStartSec": 16.135,
+      "rangeEndSec": 28.595,
+      "rangeNote": "voicetest (2026-09-03, produce-h01-voicetest.ts): endcard @25.49s (plateau diff 67.8), T_end = +3.1s tail = 28.59s, segment 12.460s = NEW TTS body 12.160s (eleven_v3, voice 4v4Aiul4nRXeh3c3syXm) + 0.3s playout. Ends on the source endcard."
+    },
+    {
+      "variant": "H01V04",
+      "take": 3,
+      "opener": "OKAY…",
+      "presetId": "S01",
+      "locked": false,
+      "assetId": "GP-FC-005",
+      "gameplayFile": "Freecash_042_WheelsV1_EN_1080x1920_20102025.mp4",
+      "gameplaySha256": "b62330ccc67462af443a8ce552fd84b77b432f9a52084a6f18e3b424aa93df24",
+      "range": "00:15.77-00:28.55",
+      "rangeStartSec": 15.774,
+      "rangeEndSec": 28.55,
+      "rangeNote": "v20 (2026-09-02, Bogdan-approved rollout of the V01 recipe): 12.776s segment, end-aligned to endcard_appearance+3.1s — measured endcard zoom-in starts ~25.45s, T_end 28.55s (file end 32.19s holds the static endcard ~6.5s vs ~3.1s in V01). Structure verified by frames: wheels gameplay -> YOU'RE A WINNER (~23-25.2s) -> transition -> endcard last frame. Supersedes v19 (17.17-32.17, 15.0s segment)."
+    },
+    {
+      "variant": "H01V05",
+      "take": 2,
+      "opener": "NO SERIOUSLY…",
+      "presetId": "S01",
+      "locked": false,
+      "assetId": "GP-FC-006",
+      "gameplayFile": "Freecash_043_Match3V1_EN_1080x1920_20102025.mp4",
+      "gameplaySha256": "a3276e541acec027705e77b7ecdd119871464f773a0a5ca9b3aecee1f3069540",
+      "range": "00:07.37-00:20.15",
+      "rangeStartSec": 7.374,
+      "rangeEndSec": 20.15,
+      "rangeNote": "v20 (2026-09-02, Bogdan-approved rollout of the V01 recipe): 12.776s segment, end-aligned to endcard_appearance+3.1s — measured endcard zoom-in starts ~17.05s, T_end 20.15s (file end 23.70s holds the static endcard ~6s vs ~3.1s in V01). Structure verified by frames: match3 gameplay -> YOU'RE A WINNER (~15-16.8s) -> glitch transition -> endcard last frame. Supersedes v19 (8.87-23.67, 14.8s segment)."
+    }
+  ]
+}

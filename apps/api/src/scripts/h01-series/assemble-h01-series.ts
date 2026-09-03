@@ -10,7 +10,8 @@
  *
  *   bun apps/api/src/scripts/h01-series/assemble-h01-series.ts
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { resolveFfmpegPath, resolveFfprobePath } from '../../providers/ffmpeg-bin.ts';
@@ -42,7 +43,7 @@ const FINAL_DATE = '20260901';
 const STS_COST_USD = 0.01;
 const QC_SERIES_TOTAL_USD = 0.03;
 
-interface VariantJob {
+export interface VariantJob {
   variant: string;
   take: number;
   opener: string;
@@ -55,62 +56,52 @@ interface VariantJob {
   rangeEndSec: number;
   /** Optional note recorded into the manifest (e.g. range extended beyond recommended). */
   rangeNote?: string;
+  /** Locked variants (V01) keep the Bogdan-approved legacy mix exactly. */
+  locked?: boolean;
+  presetId?: string;
 }
 
-const JOBS: VariantJob[] = [
-  {
-    variant: 'H01V01', take: 2, opener: 'AH GIRL',
-    assetId: 'GP-FC-001', gameplayFile: 'Freecash_061_Parking_V1_1080x1920_24112025.mp4',
-    gameplaySha256: '1bb11a9e631be72aa159f3800c70b00ff9bd96e5ef711d9b5464a9d5ca68385b',
-    range: '00:17.26-00:30.04', rangeStartSec: 17.264, rangeEndSec: 30.04,
-    rangeNote:
-      'End-aligned to source ENDCARD per Bogdan 2026-09-01 14:32; structure: ' +
-      'cars->WINNER->cashout UI->endcard. T_end = end of source file (30.04s) so the video ' +
-      'closes on the source endcard. v12: segment shortened to 12.776s = measured narration ' +
-      'body (18.000s master - 5.524s, "Ad:" sentence removed per Bogdan 16:08) + ~0.3s playout; ' +
-      'WINNER (~22s source) lands ~9.9s into the video. ' +
-      'Far outside recommended_clip_ranges (00:00.0-00:22.2) — fine for an internal test render.',
-  },
-  {
-    variant: 'H01V02', take: 3, opener: 'HOLD UP…',
-    assetId: 'GP-FC-002', gameplayFile: 'Freecash_037_PingPongV3_EN_1080x1920_13102025.mp4',
-    gameplaySha256: 'd54d442cb9e6c124fa6b7aad022ad79cf0c0fd96fb6a6e8d3c9096652208acb5',
-    range: '00:09.8-00:25.0', rangeStartSec: 9.8, rangeEndSec: 25.0,
-    rangeNote:
-      'v19 (2026-09-01): end-aligned to source END (25.0s) per Bogdan end-align rule, ' +
-      'same 15.2s segment as the approved start-aligned cut. Also fixes the bed: ' +
-      'bedStart = 9.8 - hookSeconds is now positive, so music is audible from 0:00 ' +
-      'without the adelay workaround.',
-  },
-  {
-    variant: 'H01V03', take: 5, opener: 'WAIT…',
-    assetId: 'GP-FC-003', gameplayFile: 'Freecash_030_ScratchV1_EN_1080x1920_22092025.mp4',
-    gameplaySha256: '759c0666115d24a680e48a92529ebf5f09588cdecc5e521210a942db7f4e98d1',
-    range: '00:14.97-00:29.97', rangeStartSec: 14.967, rangeEndSec: 29.967,
-    rangeNote:
-      'v19 (2026-09-01): end-aligned to source END (29.967s), same 15.0s segment. ' +
-      'Bed audible from 0:00 (positive bedStart).',
-  },
-  {
-    variant: 'H01V04', take: 3, opener: 'OKAY…',
-    assetId: 'GP-FC-005', gameplayFile: 'Freecash_042_WheelsV1_EN_1080x1920_20102025.mp4',
-    gameplaySha256: 'b62330ccc67462af443a8ce552fd84b77b432f9a52084a6f18e3b424aa93df24',
-    range: '00:17.17-00:32.17', rangeStartSec: 17.167, rangeEndSec: 32.167,
-    rangeNote:
-      'v19 (2026-09-01): end-aligned to source END (32.167s), same 15.0s segment. ' +
-      'Bed audible from 0:00 (positive bedStart).',
-  },
-  {
-    variant: 'H01V05', take: 2, opener: 'NO SERIOUSLY…',
-    assetId: 'GP-FC-006', gameplayFile: 'Freecash_043_Match3V1_EN_1080x1920_20102025.mp4',
-    gameplaySha256: 'a3276e541acec027705e77b7ecdd119871464f773a0a5ca9b3aecee1f3069540',
-    range: '00:08.87-00:23.67', rangeStartSec: 8.867, rangeEndSec: 23.667,
-    rangeNote:
-      'v19 (2026-09-01): end-aligned to source END (23.667s), same 14.8s segment. ' +
-      'Bed audible from 0:00 (positive bedStart). Supersedes the 00:02.0-00:16.8 cut ' +
-      '(extended for narration fit) — segment length kept, window moved to the endcard.',
-  },
-];
+/** Per-run overrides (2026-09-03 voicetest flow): a variant can be assembled
+ *  from a different narration master/alignment/hook-audio and written under a
+ *  different videoId, without touching the locked series defaults. */
+export interface AssembleOptions {
+  videoId?: string;
+  masterPath?: string;
+  alignmentPath?: string;
+  bodyFromSeconds?: number;
+  /** Audio source for the narration hook segment (defaults to the take's
+   *  final.mp4). The hook VIDEO always stays the take's final.mp4. */
+  hookNarrationVideoPath?: string;
+  /** Label recorded into manifest.hook.voice. */
+  hookVoiceLabel?: string;
+  /** Extra top-level fields merged into the manifest. */
+  extraManifest?: Record<string, unknown>;
+}
+
+export const VARIANTS_PATH = resolve(import.meta.dir, 'variants.json');
+
+export interface VariantsFile {
+  meta: {
+    bodyFromSeconds: number;
+    playoutSeconds: number;
+    endcardTailSeconds: number;
+    presetDefault: string;
+  };
+  variants: Array<VariantJob & { presetId?: string; locked?: boolean }>;
+}
+
+export function loadVariantsFile(): VariantsFile {
+  return JSON.parse(readFileSync(VARIANTS_PATH, 'utf8')) as VariantsFile;
+}
+
+/** Single source of truth: variants.json next to this script. produce-h01.ts
+ *  auto-fills ranges via detect-endcard.ts; locked variants (V01) keep the
+ *  Bogdan-approved manual range. */
+export function loadJobs(): VariantJob[] {
+  return loadVariantsFile().variants;
+}
+
+
 
 function probeDuration(path: string): number {
   const out = execFileSync(
@@ -382,11 +373,41 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   return `${header}${disclosure}\n${lines.join('\n')}\n`;
 }
 
-async function assembleOne(job: VariantJob, masterSeconds: number): Promise<object> {
+/** Integrated loudness (LUFS) of an audio file/segment via ffmpeg ebur128. */
+function measureIntegratedLufs(path: string, seg?: { ss?: number; to?: number; preFilter?: string }): number {
+  const args: string[] = ['-nostats'];
+  if (seg?.ss !== undefined) args.push('-ss', seg.ss.toFixed(3));
+  if (seg?.to !== undefined) args.push('-to', seg.to.toFixed(3));
+  args.push('-i', path, '-af', `${seg?.preFilter ? `${seg.preFilter},` : ''}ebur128`, '-f', 'null', '-');
+  const r = spawnSync(resolveFfmpegPath(), args, { encoding: 'utf8' });
+  const stderr = r.stderr ?? '';
+  if (r.status !== 0) throw new Error(`ffmpeg ebur128 failed for ${path}: ${stderr.slice(-300)}`);
+  const summaries = [...stderr.matchAll(/Summary:[\s\S]*?I:\s*(-?\d+(?:\.\d+)?)\s*LUFS/g)];
+  const last = summaries[summaries.length - 1];
+  if (!last) throw new Error(`ebur128 parse failed for ${path}`);
+  return Number(last[1]);
+}
+
+/** 2026-09-03 (feedback doc item 1, PRIORITY): the bed used to be mixed at a
+ *  FIXED 0.42 gain for every variant, but GPREF-001 sources differ in
+ *  loudness (Scratch 030 is hot and drowned V03's voice, final measured
+ *  -10.8 LUFS). Now: measure the bed source segment, gain it so the bed sits
+ *  ~BED_BELOW_NARRATION_LU under the narration, keep the sidechain ducking,
+ *  then correct the final mix to ~TARGET_MIX_LUFS integrated. Locked variants
+ *  (V01) keep the legacy fixed 0.42 path untouched. */
+const BED_BELOW_NARRATION_LU = 9;
+const TARGET_MIX_LUFS = -15;
+const MIX_TOLERANCE_LU = 1.0;
+
+export async function assembleOne(job: VariantJob, masterSeconds: number, opts: AssembleOptions = {}): Promise<object> {
   if (job.take === 0) throw new Error(`${job.variant}: take not selected yet`);
-  const videoId = `${job.variant}-FINAL-${FINAL_DATE}`;
+  const videoId = opts.videoId ?? `${job.variant}-FINAL-${FINAL_DATE}`;
+  const masterPath = opts.masterPath ?? MASTER_PATH;
+  const alignmentPath = opts.alignmentPath ?? ALIGNMENT_PATH;
+  const bodyFromSeconds = opts.bodyFromSeconds ?? BODY_FROM_SECONDS;
   const takeDir = join(SERIES_DIR, job.variant, `take${job.take}`);
   const hookPath = join(takeDir, 'final.mp4');
+  const hookNarrationSrc = opts.hookNarrationVideoPath ?? hookPath;
   const hookSourcePath = join(takeDir, 'hook_h3max_source.mp4');
   const qcPath = join(takeDir, 'qc.json');
   const qc = JSON.parse(await readFile(qcPath, 'utf8')) as {
@@ -403,15 +424,15 @@ async function assembleOne(job: VariantJob, masterSeconds: number): Promise<obje
 
   const hookSeconds = probeDuration(hookPath);
   const gameplaySeconds = job.rangeEndSec - job.rangeStartSec;
-  const shift = hookSeconds - BODY_FROM_SECONDS;
-  const bodySeconds = masterSeconds - BODY_FROM_SECONDS;
+  const shift = hookSeconds - bodyFromSeconds;
+  const bodySeconds = masterSeconds - bodyFromSeconds;
   const totalSeconds = hookSeconds + gameplaySeconds;
 
-  // 1. Continuous Matilda narration: STS hook audio + master body.
+  // 1. Continuous narration: hook audio + body from the narration master.
   const hookAudioPath = join(workDir, 'narration_hook.wav');
   execFileSync(resolveFfmpegPath(), [
     '-y', '-loglevel', 'error',
-    '-i', hookPath,
+    '-i', hookNarrationSrc,
     '-vn', '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
     hookAudioPath,
   ]);
@@ -419,9 +440,9 @@ async function assembleOne(job: VariantJob, masterSeconds: number): Promise<obje
   execFileSync(resolveFfmpegPath(), [
     '-y', '-loglevel', 'error',
     '-i', hookAudioPath,
-    '-i', MASTER_PATH,
+    '-i', masterPath,
     '-filter_complex',
-    `[1:a]atrim=${BODY_FROM_SECONDS}:${masterSeconds},asetpts=PTS-STARTPTS[body];[0:a][body]concat=n=2:v=0:a=1[n];[n]atrim=0:${(hookSeconds + bodySeconds).toFixed(3)},asetpts=PTS-STARTPTS,apad[n2];[n2]atrim=0:${totalSeconds.toFixed(3)}[out]`,
+    `[1:a]atrim=${bodyFromSeconds}:${masterSeconds},asetpts=PTS-STARTPTS[body];[0:a][body]concat=n=2:v=0:a=1[n];[n]atrim=0:${(hookSeconds + bodySeconds).toFixed(3)},asetpts=PTS-STARTPTS,apad[n2];[n2]atrim=0:${totalSeconds.toFixed(3)}[out]`,
     '-map', '[out]',
     '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
     narrationPath,
@@ -449,19 +470,71 @@ async function assembleOne(job: VariantJob, masterSeconds: number): Promise<obje
     bedDelaySec > 0 ? `,adelay=${Math.round(bedDelaySec * 1000)}:all=1` : '';
   const mixedAudioPath = join(workDir, 'audio_mixed.wav');
   const bedFadeOutStart = (totalSeconds - 0.4).toFixed(3);
+
+  // Bed loudness normalization (2026-09-03, see constants above): locked
+  // variants keep the legacy fixed 0.42 gain; the rest get a measured gain so
+  // the bed sits ~9 LU under the narration BEFORE the sidechain.
+  const narrationLufs = measureIntegratedLufs(narrationPath);
+  const audioQc: Record<string, unknown> = {
+    narrationIntegratedLufs: narrationLufs,
+    bedTarget: `bed ≈ narration − ${BED_BELOW_NARRATION_LU} LU (pre-duck), mix ≈ ${TARGET_MIX_LUFS} LUFS integrated`,
+  };
+  let bedGainFilter: string;
+  if (job.locked) {
+    bedGainFilter = 'volume=0.42';
+    audioQc.bedGain = 'legacy fixed volume=0.42 (locked variant)';
+  } else {
+    const bedLufs = measureIntegratedLufs(gameplayPath, {
+      ss: bedFromSec,
+      to: bedEndSec,
+      preFilter: 'aresample=48000,pan=mono|c0=0.5*c0+0.5*c1',
+    });
+    const gainDb = Math.min(12, Math.max(-30, narrationLufs - BED_BELOW_NARRATION_LU - bedLufs));
+    bedGainFilter = `volume=${gainDb.toFixed(1)}dB`;
+    audioQc.bedSourceIntegratedLufs = bedLufs;
+    audioQc.bedGainAppliedDb = Number(gainDb.toFixed(1));
+    console.log(`[audio-qc] ${job.variant}: narration ${narrationLufs.toFixed(1)} LUFS, bed source ${bedLufs.toFixed(1)} LUFS → bed gain ${gainDb.toFixed(1)} dB`);
+  }
   execFileSync(resolveFfmpegPath(), [
     '-y', '-loglevel', 'error',
     '-i', narrationPath,
     '-ss', bedFromSec.toFixed(3), '-to', bedEndSec.toFixed(3),
     '-i', gameplayPath,
     '-filter_complex',
-    `[1:a]aresample=48000,pan=mono|c0=0.5*c0+0.5*c1,volume=0.42${bedDelayFilter},afade=t=out:st=${bedFadeOutStart}:d=0.4[bed];` +
+    `[1:a]aresample=48000,pan=mono|c0=0.5*c0+0.5*c1,${bedGainFilter}${bedDelayFilter},afade=t=out:st=${bedFadeOutStart}:d=0.4[bed];` +
       `[bed][0:a]sidechaincompress=threshold=0.015:ratio=10:attack=15:release=500:makeup=1[ducked];` +
       `[0:a][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[out]`,
     '-map', '[out]',
     '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
     mixedAudioPath,
   ]);
+
+  // Post-mix QC gate: measure the mix, correct static gain toward
+  // TARGET_MIX_LUFS when outside tolerance, re-measure. All numbers logged
+  // into the manifest (no auto-block — test render, Bogdan eyeballs the QC).
+  const mixLufsBefore = measureIntegratedLufs(mixedAudioPath);
+  audioQc.mixIntegratedLufsBeforeCorrection = mixLufsBefore;
+  if (!job.locked && Math.abs(mixLufsBefore - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU) {
+    const corrDb = Math.min(12, Math.max(-12, TARGET_MIX_LUFS - mixLufsBefore));
+    const correctedPath = join(workDir, 'audio_mixed_corrected.wav');
+    execFileSync(resolveFfmpegPath(), [
+      '-y', '-loglevel', 'error',
+      '-i', mixedAudioPath,
+      '-af', `volume=${corrDb.toFixed(1)}dB,alimiter=limit=0.95`,
+      '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
+      correctedPath,
+    ]);
+    await copyFile(correctedPath, mixedAudioPath);
+    audioQc.finalCorrectionDb = Number(corrDb.toFixed(1));
+    console.log(`[audio-qc] ${job.variant}: mix ${mixLufsBefore.toFixed(1)} LUFS → corrected ${corrDb.toFixed(1)} dB`);
+  }
+  const mixLufsAfter = measureIntegratedLufs(mixedAudioPath);
+  audioQc.mixIntegratedLufsFinal = mixLufsAfter;
+  audioQc.balanceNarrationMinusBedLu =
+    job.locked || audioQc.bedSourceIntegratedLufs === undefined
+      ? undefined
+      : Number((narrationLufs - (audioQc.bedSourceIntegratedLufs as number) - (audioQc.bedGainAppliedDb as number)).toFixed(1));
+  console.log(`[audio-qc] ${job.variant}: final mix ${mixLufsAfter.toFixed(1)} LUFS (target ${TARGET_MIX_LUFS})`);
 
   // 2. Subtitles (ASS, no backing box; disclosure pinned on top).
   const assPath = join(workDir, 'burn.ass');
@@ -472,8 +545,8 @@ async function assembleOne(job: VariantJob, masterSeconds: number): Promise<obje
     shift,
     totalSeconds,
     bodyWords: wordsFromAlignment(
-      JSON.parse(await readFile(ALIGNMENT_PATH, 'utf8')),
-    ).filter((w) => w.start >= BODY_FROM_SECONDS - 0.01),
+      JSON.parse(await readFile(alignmentPath, 'utf8')),
+    ).filter((w) => w.start >= bodyFromSeconds - 0.01),
   }));
 
   // 3. Video: hook + gameplay segment scaled/padded into the letterbox canvas
@@ -535,7 +608,7 @@ async function assembleOne(job: VariantJob, masterSeconds: number): Promise<obje
       sourceSha256: sha256(new Uint8Array(await readFile(hookSourcePath))),
       revoicedPath: hookPath,
       revoicedSha256: sha256(new Uint8Array(await readFile(hookPath))),
-      voice: 'ElevenLabs STS Matilda (XrExE9yKIg1WjnnlVkGX)',
+      voice: opts.hookVoiceLabel ?? 'ElevenLabs STS Matilda (XrExE9yKIg1WjnnlVkGX)',
       seconds: hookSeconds,
     },
     qc: {
@@ -546,8 +619,8 @@ async function assembleOne(job: VariantJob, masterSeconds: number): Promise<obje
       promptVersion: 'h3-t4-no-pause',
     },
     narration: {
-      masterPath: MASTER_PATH,
-      bodyFromSeconds: BODY_FROM_SECONDS,
+      masterPath,
+      bodyFromSeconds,
       masterSeconds,
       note: 'STS hook audio + brisk master body, apad/atrim to totalSeconds',
       audioNote:
@@ -640,6 +713,8 @@ async function assembleOne(job: VariantJob, masterSeconds: number): Promise<obje
       finalSeconds,
       narrationPath,
     },
+    audioQc,
+    ...(opts.extraManifest ?? {}),
   };
   const manifestPath = join(FINALS_DIR, `${videoId}_manifest.json`);
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -657,7 +732,7 @@ async function main(): Promise<void> {
         'refusing to rebuild everything implicitly so finished finals are never clobbered',
     );
   }
-  for (const job of JOBS) {
+  for (const job of loadJobs()) {
     if (job.variant !== only) continue;
     console.log(`assembling ${job.variant} ...`);
     await assembleOne(job, masterSeconds);
@@ -665,7 +740,9 @@ async function main(): Promise<void> {
   console.log('done.');
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+if (import.meta.main) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}
