@@ -72,6 +72,12 @@ export interface AssembleOptions {
   /** Audio source for the narration hook segment (defaults to the take's
    *  final.mp4). The hook VIDEO always stays the take's final.mp4. */
   hookNarrationVideoPath?: string;
+  /** Hook VIDEO override (2026-09-03 voicetest2: lipsynced take5). Also
+   *  becomes the default narration hook source. */
+  hookVideoPath?: string;
+  /** Hook caption override: real word timings (e.g. forced alignment of a TTS
+   *  hook) instead of the fixed H01V01-era karaoke times. */
+  hookOverride?: { words: string[]; times: Array<[number, number]> };
   /** Label recorded into manifest.hook.voice. */
   hookVoiceLabel?: string;
   /** Extra top-level fields merged into the manifest. */
@@ -173,6 +179,7 @@ function buildAss(opts: {
   shift: number;
   totalSeconds: number;
   bodyWords: AlignWord[];
+  hookOverride?: { words: string[]; times: Array<[number, number]> };
 }): string {
   const yellow = '{\\c&H0000E4FF&}';
   const white = '{\\c&H00FFFFFF&}';
@@ -194,8 +201,10 @@ function buildAss(opts: {
   // IS 4.2-4.5, THAT? 4.5-4.94). GIRL holds through the inter-phrase pause,
   // THAT? holds to the cut. The first event starts ~0.5s before speech.
   const hookStart = Math.max(0.8, speechOnsetSec - 0.5);
-  const hookWords = [...opener.split(' '), 'WHAT', 'IS', 'THAT?'];
-  const hookTimes: Array<[number, number]> = [
+  // 2026-09-03 voicetest2: real hook word timings (forced alignment of the
+  // TTS hook) override the fixed V01-era karaoke times.
+  const hookWords = opts.hookOverride?.words ?? [...opener.split(' '), 'WHAT', 'IS', 'THAT?'];
+  const hookTimes: Array<[number, number]> = opts.hookOverride?.times ?? [
     [hookStart, 2.3],
     [2.3, 3.9],
     [3.9, 4.2],
@@ -407,7 +416,8 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
   const bodyFromSeconds = opts.bodyFromSeconds ?? BODY_FROM_SECONDS;
   const takeDir = join(SERIES_DIR, job.variant, `take${job.take}`);
   const hookPath = join(takeDir, 'final.mp4');
-  const hookNarrationSrc = opts.hookNarrationVideoPath ?? hookPath;
+  const hookVideo = opts.hookVideoPath ?? hookPath;
+  const hookNarrationSrc = opts.hookNarrationVideoPath ?? hookVideo;
   const hookSourcePath = join(takeDir, 'hook_h3max_source.mp4');
   const qcPath = join(takeDir, 'qc.json');
   const qc = JSON.parse(await readFile(qcPath, 'utf8')) as {
@@ -422,7 +432,7 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
   const workDir = join(FINALS_DIR, 'work', videoId);
   await mkdir(workDir, { recursive: true });
 
-  const hookSeconds = probeDuration(hookPath);
+  const hookSeconds = probeDuration(hookVideo);
   const gameplaySeconds = job.rangeEndSec - job.rangeStartSec;
   const shift = hookSeconds - bodyFromSeconds;
   const bodySeconds = masterSeconds - bodyFromSeconds;
@@ -547,6 +557,7 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
     bodyWords: wordsFromAlignment(
       JSON.parse(await readFile(alignmentPath, 'utf8')),
     ).filter((w) => w.start >= bodyFromSeconds - 0.01),
+    ...(opts.hookOverride ? { hookOverride: opts.hookOverride } : {}),
   }));
 
   // 3. Video: hook + gameplay segment scaled/padded into the letterbox canvas
@@ -569,7 +580,7 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
     resolveFfmpegPath(),
     [
       '-y', '-loglevel', 'error',
-      '-i', hookPath,
+      '-i', hookVideo,
       '-ss', String(job.rangeStartSec), '-to', String(job.rangeEndSec),
       '-i', gameplayPath,
       '-i', mixedAudioPath,
@@ -606,8 +617,8 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
       take: job.take,
       sourcePath: hookSourcePath,
       sourceSha256: sha256(new Uint8Array(await readFile(hookSourcePath))),
-      revoicedPath: hookPath,
-      revoicedSha256: sha256(new Uint8Array(await readFile(hookPath))),
+      revoicedPath: hookVideo,
+      revoicedSha256: sha256(new Uint8Array(await readFile(hookVideo))),
       voice: opts.hookVoiceLabel ?? 'ElevenLabs STS Matilda (XrExE9yKIg1WjnnlVkGX)',
       seconds: hookSeconds,
     },

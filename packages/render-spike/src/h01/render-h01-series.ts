@@ -83,7 +83,8 @@ async function renderVariant(serveUrl: string, v: SeriesVariant) {
   // videoId (own work dir, own output name) without touching series finals.
   const videoIdOverride = process.env.H01_VIDEO_ID;
   const videoId = videoIdOverride ?? `${v.variant}-FINAL-${FINAL_DATE}`;
-  const hookPath = join(REPO, 'output', 'hooks', 'h01-series', v.variant, `take${v.take}`, 'final.mp4');
+  const hookPath = process.env.H01_HOOK_VIDEO
+    ?? join(REPO, 'output', 'hooks', 'h01-series', v.variant, `take${v.take}`, 'final.mp4');
   const gameplayPath = `${GAMEPLAY_DIR}/${v.gameplayFile}`;
   const workDir = join(FINALS, 'work', videoId);
   const audioPath = join(workDir, 'audio_mixed.wav');
