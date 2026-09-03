@@ -84,6 +84,15 @@ export interface AssembleOptions {
    *  raise the volume"). Sidechain keys off the boosted narration, so ducking
    *  stays correct. */
   hookGainDb?: number;
+  /** Optional filter chain prepended to the hook stem before hookGainDb
+   *  (2026-09-03 v4: speech-density compression for sparse STS hooks — the
+   *  integrated section loudness matched the body, but word-level dips made
+   *  the hook read ~2x quieter perceptually). Example: 'speechnorm'. */
+  hookChain?: string;
+  /** Extra static duck (dB) on the bed during the hook section only
+   *  (2026-09-03 v4): hook speech is sparse, so the bed masks it between
+   *  words; the body relies on the sidechain instead. */
+  hookBedExtraDuckDb?: number;
   /** Label recorded into manifest.hook.voice. */
   hookVoiceLabel?: string;
   /** Extra top-level fields merged into the manifest. */
@@ -98,6 +107,8 @@ export interface VariantsFile {
     playoutSeconds: number;
     endcardTailSeconds: number;
     presetDefault: string;
+    /** Factory audio defaults (2026-09-03 v4, Bogdan) — see AudioConfig. */
+    audio?: AudioConfig;
   };
   variants: Array<VariantJob & { presetId?: string; locked?: boolean }>;
 }
@@ -390,29 +401,57 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 /** Integrated loudness (LUFS) of an audio file/segment via ffmpeg ebur128. */
 function measureIntegratedLufs(path: string, seg?: { ss?: number; to?: number; preFilter?: string }): number {
+  return measureLoudness(path, seg).i;
+}
+
+/** Integrated LUFS + LRA + true peak via ebur128=peak=true (windowed QC,
+ *  2026-09-03 v4). */
+function measureLoudness(path: string, seg?: { ss?: number; to?: number; preFilter?: string }): { i: number; lra: number; truePeakDbfs: number } {
   const args: string[] = ['-nostats'];
   if (seg?.ss !== undefined) args.push('-ss', seg.ss.toFixed(3));
   if (seg?.to !== undefined) args.push('-to', seg.to.toFixed(3));
-  args.push('-i', path, '-af', `${seg?.preFilter ? `${seg.preFilter},` : ''}ebur128`, '-f', 'null', '-');
+  args.push('-i', path, '-af', `${seg?.preFilter ? `${seg.preFilter},` : ''}ebur128=peak=true`, '-f', 'null', '-');
   const r = spawnSync(resolveFfmpegPath(), args, { encoding: 'utf8' });
   const stderr = r.stderr ?? '';
   if (r.status !== 0) throw new Error(`ffmpeg ebur128 failed for ${path}: ${stderr.slice(-300)}`);
-  const summaries = [...stderr.matchAll(/Summary:[\s\S]*?I:\s*(-?\d+(?:\.\d+)?)\s*LUFS/g)];
-  const last = summaries[summaries.length - 1];
-  if (!last) throw new Error(`ebur128 parse failed for ${path}`);
-  return Number(last[1]);
+  const i = [...stderr.matchAll(/Summary:[\s\S]*?I:\s*(-?\d+(?:\.\d+)?)\s*LUFS/g)].pop()?.[1];
+  const lra = [...stderr.matchAll(/LRA:\s*(-?\d+(?:\.\d+)?)\s*LU/g)].pop()?.[1];
+  const tp = [...stderr.matchAll(/Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS/g)].pop()?.[1];
+  if (i === undefined) throw new Error(`ebur128 parse failed for ${path}`);
+  return {
+    i: Number(i),
+    lra: lra !== undefined ? Number(lra) : Number.NaN,
+    truePeakDbfs: tp !== undefined ? Number(tp) : Number.NaN,
+  };
 }
 
 /** 2026-09-03 (feedback doc item 1, PRIORITY): the bed used to be mixed at a
  *  FIXED 0.42 gain for every variant, but GPREF-001 sources differ in
  *  loudness (Scratch 030 is hot and drowned V03's voice, final measured
  *  -10.8 LUFS). Now: measure the bed source segment, gain it so the bed sits
- *  ~BED_BELOW_NARRATION_LU under the narration, keep the sidechain ducking,
- *  then correct the final mix to ~TARGET_MIX_LUFS integrated. Locked variants
- *  (V01) keep the legacy fixed 0.42 path untouched. */
+ *  ~bedBelowNarrationLu under the narration, keep the sidechain ducking,
+ *  then correct the final mix to ~masterTargetLufs integrated.
+ *  2026-09-03 v4 (Bogdan): the hot master target matches the APPROVED V01
+ *  reference (its body window reads ≈ −7…−9 LUFS, final ≈ −9…−11) — the v3
+ *  −15 LUFS master sounded ~2x quieter than V01 and was rejected. All values
+ *  live in variants.json meta.audio (pipeline default, per-variant capable).
+ *  Locked variants (V01) keep the legacy fixed 0.42 path untouched. */
 const BED_BELOW_NARRATION_LU = 9;
-const TARGET_MIX_LUFS = -15;
+const TARGET_MIX_LUFS = -10;
 const MIX_TOLERANCE_LU = 1.0;
+
+interface AudioConfig {
+  masterTargetLufs?: number;
+  masterToleranceLu?: number;
+  bedBelowNarrationLu?: number;
+  /** Deeper bed duck during the hook section (hook speech is sparser and
+   *  masks easier). Bed target during hook = narration − this many LU. */
+  hookBedBelowNarrationLu?: number;
+  hookDuckRampSeconds?: number;
+  /** Speech-density chain for the hook stem (speechnorm/acompressor), applied
+   *  before the hook gain auto-match. */
+  hookChain?: string;
+}
 
 export async function assembleOne(job: VariantJob, masterSeconds: number, opts: AssembleOptions = {}): Promise<object> {
   if (job.take === 0) throw new Error(`${job.variant}: take not selected yet`);
@@ -451,7 +490,9 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
     '-y', '-loglevel', 'error',
     '-i', hookNarrationSrc,
     '-vn',
-    ...(opts.hookGainDb ? ['-af', `volume=${opts.hookGainDb.toFixed(1)}dB`] : []),
+    ...(opts.hookChain || opts.hookGainDb
+      ? ['-af', `${opts.hookChain ? `${opts.hookChain},` : ''}${opts.hookGainDb ? `volume=${opts.hookGainDb.toFixed(1)}dB` : 'anull'}`]
+      : []),
     '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
     hookAudioPath,
   ]);
@@ -487,6 +528,14 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
   const bedEndSec = job.rangeEndSec;
   const bedDelayFilter =
     bedDelaySec > 0 ? `,adelay=${Math.round(bedDelaySec * 1000)}:all=1` : '';
+  // v4: extra static bed duck during the hook section (timeline seconds —
+  // runs after adelay, so `t` is the final timeline). volume:eval=frame with
+  // a step at hookSeconds; short 0.15s ramps around the cut avoid clicks.
+  const hookDuckDb = job.locked ? 0 : (opts.hookBedExtraDuckDb ?? 0);
+  const bedHookDuckFilter =
+    hookDuckDb > 0
+      ? `,volume='if(lt(t,${(hookSeconds - 0.15).toFixed(3)}),${Math.pow(10, -hookDuckDb / 20).toFixed(4)},if(lt(t,${(hookSeconds + 0.15).toFixed(3)}),${Math.pow(10, -hookDuckDb / 40).toFixed(4)},1))':eval=frame`
+      : '';
   const mixedAudioPath = join(workDir, 'audio_mixed.wav');
   const bedFadeOutStart = (totalSeconds - 0.4).toFixed(3);
 
@@ -521,9 +570,13 @@ export async function assembleOne(job: VariantJob, masterSeconds: number, opts: 
     '-ss', bedFromSec.toFixed(3), '-to', bedEndSec.toFixed(3),
     '-i', gameplayPath,
     '-filter_complex',
-    `[1:a]aresample=48000,pan=mono|c0=0.5*c0+0.5*c1,${bedGainFilter}${bedDelayFilter},afade=t=out:st=${bedFadeOutStart}:d=0.4[bed];` +
+    `[1:a]aresample=48000,pan=mono|c0=0.5*c0+0.5*c1,${bedGainFilter}${bedDelayFilter}${bedHookDuckFilter},afade=t=out:st=${bedFadeOutStart}:d=0.4[bed];` +
       `[bed][0:a]sidechaincompress=threshold=0.015:ratio=10:attack=15:release=500:makeup=1[ducked];` +
-      `[0:a][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[out]`,
+      // 2026-09-03 (v4): level=false — alimiter's default auto-level was a
+      // hidden AGC pumping the bed ~+9 dB up whenever the narration paused
+      // (founder's masking complaint: bed swells into inter-word gaps).
+      // Locked variants keep the legacy chain.
+      `[0:a][ducked]amix=inputs=2:duration=first:normalize=0,${job.locked ? 'alimiter=limit=0.95' : 'alimiter=limit=0.95:level=false'}[out]`,
     '-map', '[out]',
     '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
     mixedAudioPath,
