@@ -7,6 +7,7 @@
 
 - [[Architecture]] — monorepo, Eden type spine, module convention
 - [[Pipeline]] — project lifecycle FSM, the 6 stages (incl. the clip-composer)
+- [[Ad-Templates]] — T1 offline ad-render pipeline (manifest → STS → premix → alignment → Remotion)
 - [[Providers]] — Image / Animation / Render / Storage seams + real impls
 - [[Avatars-Voices]] — (design) style/locale → look + voice + spoken language; HeyGen cost levers
 - [[Job-Runner]] — unified runner, `applyJobResult`, idempotency, reconciler

@@ -4,6 +4,13 @@
 
 What's NOT done yet, roughly in priority order.
 
+## Ad templates (T1) — shipped 2026-09-05, see [[Ad-Templates]]
+
+- [ ] **Caption highlight scale** — the spec asks for color/scale karaoke highlight; `CaptionBlock` does color only. Needs a founder decision: add scale to `CaptionBlock` or drop from spec.
+- [ ] **Wire `t1.json` audio/dims into the pipeline** when a second template arrives (today only `id`/`fps` are live; a geometry guard throws on divergence).
+- [ ] **Minor batch from the T1 review triage** (ledger `.superpowers/sdd/progress.md`): charset guard on the manifest `template` field, fps≤0 validation error, `r.error` in spawn-failure messages, controlled error for partial alignment shapes, `existsSync(FONT_PATH)`, typed `inputProps`, content-hash artifact invalidation.
+- [ ] **`apps/api/assets/fonts/` is untracked in git** — H01 and T1 both depend on the Montserrat file; a fresh clone renders with a fallback font silently.
+
 ## Done (was open, now shipped)
 - [x] **Real browser e2e.** Playwright suite drives a real browser → built web bundle → nginx against a Noop docker stack (`docker-compose.e2e.yml`, root `e2e/` workspace), separate non-blocking CI job. Caught the class of bug ([[Gotchas#11]]) that `app.handle` tests structurally cannot. `bun run test` stays scoped to `apps`/`packages` so the Playwright specs don't leak into the fast suite.
 - [x] **Project gallery + navigation.** Web moved to react-router: gallery (`/`) lists owned projects (new read-only `GET /projects`), `/p/:id` re-opens any past project (deep-linkable, reload-safe), `/new` to create. Full UI redesign with a design-token system + reusable components.
@@ -48,7 +55,9 @@ The big one: **clip ≠ frame**. The user composes **N clips** (≤20) from the 
 Most of the prior "UX & usability gaps" below were closed by this + the editor/export session (re-export bump, same-origin render preview, trim persistence, partial-failure UI + per-clip re-animate, clip reorder/delete, explicit per-clip VO line). The list is kept for history; **strikethrough = now shipped**.
 
 ### New follow-ups (this session)
-- [ ] **Native-portrait image generation.** 9:16 is currently cover-crop of ~16:9 clips (center-crop can clip head/shoulders on tight framing). For true full-frame portrait, generate the 4 frames vertically — `image-grid` geometry (the 2×2 contact sheet) + a portrait prompt + HeyGen portrait source. Bigger change; requires image regen.
+- [x] **Native-portrait, genuinely distinct image generation.** Both real providers now generate four standalone 9:16 shots from per-frame prompts using one hidden identity anchor; the 2×2 contact-sheet path is retired. Near-duplicates retry once and then fail closed ([[Providers]], [[Gotchas#20]]).
+- [x] **Pasted storyboards drive their own frames.** Four face-ready source beats are extracted as verified same-row verbatim excerpts and posted as literal `exactPrompt` values; generic style/action planning cannot replace them. If the source has no camera directions, the server adds a labelled `wide → medium → three-quarter → close-up` editorial coverage grid. UI/gameplay/end-card rows stay overlays/cutaways ([[Providers]], [[Gotchas#21]]).
+- [ ] **Live storyboard acceptance on configured OpenRouter/Gemini.** Unit/provider tests and the Big Secret visual demo pass, but the production app providers were not charged during this session. Run one real pasted-storyboard project and confirm parser provenance, four target calls, UI overlay timing and fail-closed duplicate retry before deployment.
 - [ ] **Gate animation estimate is per-4, not per-N.** `continueToAnimating` prices `ANIMATION_CLIP_COUNT` (4) for the pre-flight balance check, but `enqueueAnimation` charges `per_clip × N`. Safe (enqueue re-checks + holds the real N), but the gate figure is wrong for N≠4 — unify on the composition's N.
 - [ ] **`ClipViewSchema.sourceFrameId` is optional + round-robin fallback** for legacy clips that predate it — fine, but a backfill or always-populate would let the composer drop the fallback.
 - [ ] **fal/Kling webhook fast path.** Kling results arrive via reconciler polling only; fal supports `webhookUrl` on submit — wire it like the HeyGen receiver for a faster path.
