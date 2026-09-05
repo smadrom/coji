@@ -56,19 +56,21 @@ describe('buildCaptionCues', () => {
   test('pages respect the limits: 10 words (5 chars each) → two 5-word pages (32-char cap hits before 6 words)', () => {
     const cues = buildCaptionCues(words(10));
     // 'word0'..'word4' = 5 words * 5 chars + 4 spaces = 29 ≤ 32; a 6th → 35 > 32.
-    // Non-first spans on a line carry their own leading space (CaptionBlock
-    // concatenates span.t without separators — same contract as parseCues).
+    // 'WORDn' is wide (~359px @ size 100), so each 5-word page wraps to 2 lines
+    // after word 2 (3 words ≈ 1137px > 950px). Non-first spans on a line carry
+    // their own leading space (CaptionBlock concatenates span.t without
+    // separators — same contract as parseCues).
     expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual([
       'WORD0',
       ' WORD1',
-      ' WORD2',
+      'WORD2',
       ' WORD3',
       ' WORD4',
     ]);
     expect(cues[5]!.lines.flat().map((s) => s.t)).toEqual([
       'WORD5',
       ' WORD6',
-      ' WORD7',
+      'WORD7',
       ' WORD8',
       ' WORD9',
     ]);
@@ -82,7 +84,8 @@ describe('buildCaptionCues', () => {
     ).toEqual([' WORD4']);
     // joined line text reads as normal spaced words
     expect(cues[0]!.lines.map((l) => l.map((s) => s.t).join(''))).toEqual([
-      'WORD0 WORD1 WORD2 WORD3 WORD4',
+      'WORD0 WORD1',
+      'WORD2 WORD3 WORD4',
     ]);
   });
 
