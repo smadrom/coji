@@ -49,7 +49,8 @@ export function computeBedGainDb(
   narrationLufs: number,
   bedBelowNarrationLu = BED_BELOW_NARRATION_LU,
 ): number {
-  return narrationLufs - bedBelowNarrationLu - bedLufs;
+  // H01 locked clamps: boost capped at +12 dB (noise floor), cut at -30 dB.
+  return Math.min(12, Math.max(-30, narrationLufs - bedBelowNarrationLu - bedLufs));
 }
 
 /** filter_complex for: [0]=narration wav, [1]=gameplay mp4 → [out] mixed. */
@@ -119,7 +120,8 @@ export function premix(opts: {
   // fixture: +5.40 dB applied, only +3.6 LU landed). Re-measure and repeat.
   let mix = measureLoudness(opts.outPath).i;
   for (let pass = 0; pass < 3 && Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU; pass++) {
-    const corr = TARGET_MIX_LUFS - mix;
+    // H01 locked clamp: a single correction step is capped at ±12 dB.
+    const corr = Math.min(12, Math.max(-12, TARGET_MIX_LUFS - mix));
     console.log(
       `[premix] mix ${mix.toFixed(1)} LUFS off target ${TARGET_MIX_LUFS} — correcting ${corr.toFixed(2)} dB`,
     );

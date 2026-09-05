@@ -36,6 +36,13 @@ async function main(): Promise<void> {
 
   const manifest = loadManifest(manifestPath);
   const template = loadTemplateConfig(HERE, manifest.template);
+  // The TemplateAssemble composition is registered at fixed 1080x1920@30;
+  // refuse templates declaring anything else instead of silently misrendering.
+  if (template.width !== 1080 || template.height !== 1920 || template.fps !== 30) {
+    throw new Error(
+      `template ${template.id} declares ${template.width}x${template.height}@${template.fps} but the TemplateAssemble composition is registered 1080x1920@30 — wire per-template geometry before using other values`,
+    );
+  }
 
   const outDir = join(REPO, 'output', 'templates', manifest.videoId);
   const workDir = join(outDir, 'work');

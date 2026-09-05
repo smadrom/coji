@@ -10,6 +10,14 @@ describe('computeBedGainDb', () => {
   test('default gap is 9 LU (H01 constant)', () => {
     expect(computeBedGainDb(-20, -19)).toBeCloseTo(-8, 6);
   });
+
+  test('near-silent bed clamps the boost at +12 dB (H01 locked recipe)', () => {
+    expect(computeBedGainDb(-70, -19)).toBe(12);
+  });
+
+  test('hot bed clamps the cut at -30 dB (H01 locked recipe)', () => {
+    expect(computeBedGainDb(10, -19)).toBe(-30);
+  });
 });
 
 describe('buildPremixFilter', () => {

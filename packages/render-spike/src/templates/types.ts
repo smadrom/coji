@@ -14,6 +14,11 @@ export interface TemplateAudioConfig {
   sampleRate: number;
 }
 
+/** Consumed by the runner today: only `id` and `fps` (render-template.ts);
+ *  fps is additionally guarded to 30 against the composition's fixed
+ *  registration. `width`/`height`/`disclosureBarPx`/`audio` are descriptive
+ *  until wired into the composition and the premix — the runner throws when
+ *  width/height/fps diverge from the registered 1080x1920@30. */
 export interface TemplateConfig {
   id: string;
   fps: number;
