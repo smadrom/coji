@@ -22,11 +22,17 @@ describe('buildPremixFilter', () => {
   });
 
   test('sidechain + mix + limiter (H01 V03+ recipe, level=false)', () => {
-    expect(f).toContain('[bed][0:a]sidechaincompress=threshold=0.015:ratio=10:attack=15:release=500:makeup=1[ducked]');
-    expect(f).toContain('[0:a][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false[out]');
+    expect(f).toContain(
+      '[bed][0:a]sidechaincompress=threshold=0.015:ratio=10:attack=15:release=500:makeup=1[ducked]',
+    );
+    expect(f).toContain(
+      '[0:a][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false[out]',
+    );
   });
 
   test('totalSec < 0.4 clamps the fade start at 0', () => {
-    expect(buildPremixFilter({ bedStartSec: 0, totalSec: 0.3, bedGainDb: 0 })).toContain('afade=t=out:st=0.000:d=0.4');
+    expect(buildPremixFilter({ bedStartSec: 0, totalSec: 0.3, bedGainDb: 0 })).toContain(
+      'afade=t=out:st=0.000:d=0.4',
+    );
   });
 });

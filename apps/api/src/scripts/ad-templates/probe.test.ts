@@ -20,7 +20,12 @@ describe('parseProbeJson', () => {
       streams: [{ width: 1080, height: 1920, r_frame_rate: '30/1' }],
       format: { duration: '30.040000' },
     });
-    expect(parseProbeJson(json)).toEqual({ durationSec: 30.04, width: 1080, height: 1920, fps: 30 });
+    expect(parseProbeJson(json)).toEqual({
+      durationSec: 30.04,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+    });
   });
 
   test('no video stream → zeroed dims (validateProbedAssets rejects)', () => {

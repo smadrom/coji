@@ -22,7 +22,20 @@ function toNarrationWav(srcPath: string, workDir: string): string {
   const narrationPath = join(workDir, 'narration.wav');
   const r = spawnSync(
     resolveFfmpegPath(),
-    ['-y', '-loglevel', 'error', '-i', srcPath, '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', narrationPath],
+    [
+      '-y',
+      '-loglevel',
+      'error',
+      '-i',
+      srcPath,
+      '-ar',
+      '48000',
+      '-ac',
+      '1',
+      '-c:a',
+      'pcm_s16le',
+      narrationPath,
+    ],
     { encoding: 'utf8' },
   );
   if (r.status !== 0) throw new Error(`ffmpeg failed: ${(r.stderr ?? '').slice(-500)}`);
@@ -42,14 +55,21 @@ export async function stsRevoiceToNarration(opts: {
 }): Promise<string> {
   const apiKey = required('ELEVENLABS_API_KEY');
   const form = new FormData();
-  form.append('audio', new Blob([new Uint8Array(await readFile(opts.draftPath))], { type: 'audio/wav' }), 'draft.wav');
+  form.append(
+    'audio',
+    new Blob([new Uint8Array(await readFile(opts.draftPath))], { type: 'audio/wav' }),
+    'draft.wav',
+  );
   form.append('model_id', STS_MODEL);
   form.append('voice_settings', JSON.stringify(STS_VOICE_SETTINGS));
-  const r = await fetch(`${API_BASE}/speech-to-speech/${opts.voiceId}?output_format=mp3_44100_128`, {
-    method: 'POST',
-    headers: { 'xi-api-key': apiKey },
-    body: form,
-  });
+  const r = await fetch(
+    `${API_BASE}/speech-to-speech/${opts.voiceId}?output_format=mp3_44100_128`,
+    {
+      method: 'POST',
+      headers: { 'xi-api-key': apiKey },
+      body: form,
+    },
+  );
   if (!r.ok) throw new Error(`STS HTTP ${r.status}: ${(await r.text()).slice(0, 1_000)}`);
   const mp3Path = join(opts.workDir, 'vo_revoiced.mp3');
   await writeFile(mp3Path, new Uint8Array(await r.arrayBuffer()));

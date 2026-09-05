@@ -75,7 +75,10 @@ export function validateTemplateConfig(c: unknown): string[] {
     num(errors, c.audio.masterToleranceLu, 'audio.masterToleranceLu', 0);
     num(errors, c.audio.bedBelowNarrationLu, 'audio.bedBelowNarrationLu', 0);
     num(errors, c.audio.sampleRate, 'audio.sampleRate', 0);
-    if (typeof c.audio.masterTargetLufs !== 'number' || !Number.isFinite(c.audio.masterTargetLufs)) {
+    if (
+      typeof c.audio.masterTargetLufs !== 'number' ||
+      !Number.isFinite(c.audio.masterTargetLufs)
+    ) {
       errors.push('audio.masterTargetLufs must be a finite number');
     }
   }
@@ -85,7 +88,11 @@ export function validateTemplateConfig(c: unknown): string[] {
 export function validateManifestStructure(m: unknown): string[] {
   const errors: string[] = [];
   if (!isObj(m)) return ['manifest must be an object'];
-  if (typeof m.videoId !== 'string' || !/^[A-Za-z0-9._-]+$/.test(m.videoId) || /^\.+$/.test(m.videoId)) {
+  if (
+    typeof m.videoId !== 'string' ||
+    !/^[A-Za-z0-9._-]+$/.test(m.videoId) ||
+    /^\.+$/.test(m.videoId)
+  ) {
     errors.push('videoId must be non-empty and path-safe ([A-Za-z0-9._-])');
   }
   if (typeof m.template !== 'string' || m.template.length === 0) {
@@ -106,7 +113,10 @@ export function validateManifestStructure(m: unknown): string[] {
     ) {
       errors.push('slots.gameplayStartSec must be a finite number >= 0');
     }
-    if (m.slots.voiceId !== null && (typeof m.slots.voiceId !== 'string' || m.slots.voiceId.length === 0)) {
+    if (
+      m.slots.voiceId !== null &&
+      (typeof m.slots.voiceId !== 'string' || m.slots.voiceId.length === 0)
+    ) {
       errors.push('slots.voiceId must be null or a non-empty string');
     }
     if (m.slots.captionPreset !== undefined && typeof m.slots.captionPreset !== 'string') {

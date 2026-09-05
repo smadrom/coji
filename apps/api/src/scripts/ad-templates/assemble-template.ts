@@ -13,8 +13,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { loadManifest } from '../../../../../packages/render-spike/src/templates/types.ts';
 import { validateProbedAssets } from '../../../../../packages/render-spike/src/templates/timeline.ts';
+import { loadManifest } from '../../../../../packages/render-spike/src/templates/types.ts';
 import { loadEnvChain } from '../hook-conveyor/util.ts';
 import { forceAlign } from './align.ts';
 import { premix } from './premix.ts';
@@ -22,7 +22,14 @@ import { probeStage, resolveSlotPath } from './probe.ts';
 import { draftToNarration, stsRevoiceToNarration } from './revoice.ts';
 
 const REPO = resolve(import.meta.dir, '../../../../..');
-const RENDER_TEMPLATE = join(REPO, 'packages', 'render-spike', 'src', 'templates', 'render-template.ts');
+const RENDER_TEMPLATE = join(
+  REPO,
+  'packages',
+  'render-spike',
+  'src',
+  'templates',
+  'render-template.ts',
+);
 
 async function main(): Promise<void> {
   const manifestArg = process.argv[2];
@@ -57,7 +64,11 @@ async function main(): Promise<void> {
     console.log('[template] voiceId null — draft voice kept (dry run)');
     draftToNarration({ draftPath: slotPaths.draftVoiceover, workDir });
   } else {
-    await stsRevoiceToNarration({ draftPath: slotPaths.draftVoiceover, voiceId: manifest.slots.voiceId, workDir });
+    await stsRevoiceToNarration({
+      draftPath: slotPaths.draftVoiceover,
+      voiceId: manifest.slots.voiceId,
+      workDir,
+    });
   }
 
   // 2. Probe + validate (spec: files exist, gen-clip ≤ gameplay, fps/resolution).
@@ -80,7 +91,11 @@ async function main(): Promise<void> {
   }
 
   // 4. Forced alignment of the final narration (idempotent inside forceAlign).
-  await forceAlign({ wavPath: narrationPath, text: manifest.transcript, outPath: join(workDir, 'alignment.json') });
+  await forceAlign({
+    wavPath: narrationPath,
+    text: manifest.transcript,
+    outPath: join(workDir, 'alignment.json'),
+  });
 
   // 5. Smoke render (3s) before the full one (spec: "smoke-рендер 3 сек перед полным").
   execFileSync('bun', [RENDER_TEMPLATE, manifestPath, '--smoke'], { stdio: 'inherit' });
@@ -97,6 +112,9 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error('[template] FAIL:', err instanceof Error ? (err.stack ?? err.message) : String(err));
+  console.error(
+    '[template] FAIL:',
+    err instanceof Error ? (err.stack ?? err.message) : String(err),
+  );
   process.exit(1);
 });

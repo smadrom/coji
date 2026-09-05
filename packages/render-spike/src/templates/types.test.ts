@@ -23,11 +23,18 @@ describe('validateTemplateConfig', () => {
       width: 1080,
       height: 1920,
       disclosureBarPx: 80,
-      audio: { masterTargetLufs: -10, masterToleranceLu: 1, bedBelowNarrationLu: 9, sampleRate: 48000 },
+      audio: {
+        masterTargetLufs: -10,
+        masterToleranceLu: 1,
+        bedBelowNarrationLu: 9,
+        sampleRate: 48000,
+      },
     };
     expect(validateTemplateConfig({ ...base, fps: 0 })).toContain('fps must be > 0');
     expect(validateTemplateConfig({ ...base, width: 0 })[0]).toContain('width');
-    expect(validateTemplateConfig({ ...base, audio: { ...base.audio, sampleRate: 0 } })[0]).toContain('sampleRate');
+    expect(
+      validateTemplateConfig({ ...base, audio: { ...base.audio, sampleRate: 0 } })[0],
+    ).toContain('sampleRate');
     expect(validateTemplateConfig({ ...base, id: '' })[0]).toContain('id');
   });
 });

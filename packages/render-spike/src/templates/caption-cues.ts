@@ -31,7 +31,12 @@ export function wordsFromAlignment(a: CharAlignment): AlignWord[] {
       }
       continue;
     }
-    if (!cur) cur = { text: '', start: a.character_start_times_seconds[i]!, end: a.character_end_times_seconds[i]! };
+    if (!cur)
+      cur = {
+        text: '',
+        start: a.character_start_times_seconds[i]!,
+        end: a.character_end_times_seconds[i]!,
+      };
     cur.text += ch;
     cur.end = a.character_end_times_seconds[i]!;
   }

@@ -5,9 +5,12 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { resolveFfprobePath } from '../../providers/ffmpeg-bin.ts';
+import type {
+  ProbedAssets,
+  ProbedVideo,
+} from '../../../../../packages/render-spike/src/templates/timeline.ts';
 import { loadManifest } from '../../../../../packages/render-spike/src/templates/types.ts';
-import type { ProbedAssets, ProbedVideo } from '../../../../../packages/render-spike/src/templates/timeline.ts';
+import { resolveFfprobePath } from '../../providers/ffmpeg-bin.ts';
 
 export function parseFps(rate: string): number {
   const [num, den] = rate.split('/').map(Number);
@@ -33,15 +36,20 @@ export function probeVideo(path: string): ProbedVideo {
   const r = spawnSync(
     resolveFfprobePath(),
     [
-      '-v', 'error',
-      '-select_streams', 'v:0',
-      '-show_entries', 'stream=width,height,r_frame_rate:format=duration',
-      '-of', 'json',
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height,r_frame_rate:format=duration',
+      '-of',
+      'json',
       path,
     ],
     { encoding: 'utf8' },
   );
-  if (r.status !== 0) throw new Error(`ffprobe failed for ${path}: ${(r.stderr ?? '').slice(0, 300)}`);
+  if (r.status !== 0)
+    throw new Error(`ffprobe failed for ${path}: ${(r.stderr ?? '').slice(0, 300)}`);
   return parseProbeJson(r.stdout);
 }
 
@@ -52,9 +60,11 @@ export function probeAudioSeconds(path: string): number {
     ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path],
     { encoding: 'utf8' },
   );
-  if (r.status !== 0) throw new Error(`ffprobe failed for ${path}: ${(r.stderr ?? '').slice(0, 300)}`);
+  if (r.status !== 0)
+    throw new Error(`ffprobe failed for ${path}: ${(r.stderr ?? '').slice(0, 300)}`);
   const s = Number(r.stdout.trim());
-  if (!Number.isFinite(s) || s <= 0) throw new Error(`ffprobe returned invalid duration for ${path}: ${r.stdout}`);
+  if (!Number.isFinite(s) || s <= 0)
+    throw new Error(`ffprobe returned invalid duration for ${path}: ${r.stdout}`);
   return s;
 }
 

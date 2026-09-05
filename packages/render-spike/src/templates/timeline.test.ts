@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildTimeline, validateProbedAssets, type ProbedAssets } from './timeline.ts';
+import { type ProbedAssets, buildTimeline, validateProbedAssets } from './timeline.ts';
 import type { VideoManifest } from './types.ts';
 
 const manifest: VideoManifest = {

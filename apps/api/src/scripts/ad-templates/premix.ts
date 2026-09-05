@@ -53,7 +53,11 @@ export function computeBedGainDb(
 }
 
 /** filter_complex for: [0]=narration wav, [1]=gameplay mp4 → [out] mixed. */
-export function buildPremixFilter(args: { bedStartSec: number; totalSec: number; bedGainDb: number }): string {
+export function buildPremixFilter(args: {
+  bedStartSec: number;
+  totalSec: number;
+  bedGainDb: number;
+}): string {
   const t = args.totalSec.toFixed(3);
   const fadeStart = Math.max(0, args.totalSec - 0.4).toFixed(3);
   return [
@@ -90,12 +94,23 @@ export function premix(opts: {
     bedGainDb,
   });
   runFfmpeg([
-    '-y', '-loglevel', 'error',
-    '-i', opts.narrationPath,
-    '-i', opts.gameplayPath,
-    '-filter_complex', filter,
-    '-map', '[out]',
-    '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
+    '-y',
+    '-loglevel',
+    'error',
+    '-i',
+    opts.narrationPath,
+    '-i',
+    opts.gameplayPath,
+    '-filter_complex',
+    filter,
+    '-map',
+    '[out]',
+    '-ar',
+    '48000',
+    '-ac',
+    '1',
+    '-c:a',
+    'pcm_s16le',
     opts.outPath,
   ]);
 
@@ -105,13 +120,24 @@ export function premix(opts: {
   let mix = measureLoudness(opts.outPath).i;
   for (let pass = 0; pass < 3 && Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU; pass++) {
     const corr = TARGET_MIX_LUFS - mix;
-    console.log(`[premix] mix ${mix.toFixed(1)} LUFS off target ${TARGET_MIX_LUFS} — correcting ${corr.toFixed(2)} dB`);
+    console.log(
+      `[premix] mix ${mix.toFixed(1)} LUFS off target ${TARGET_MIX_LUFS} — correcting ${corr.toFixed(2)} dB`,
+    );
     const tmp = `${opts.outPath}.corr.wav`;
     runFfmpeg([
-      '-y', '-loglevel', 'error',
-      '-i', opts.outPath,
-      '-af', `volume=${corr.toFixed(2)}dB,alimiter=limit=0.95:level=false`,
-      '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
+      '-y',
+      '-loglevel',
+      'error',
+      '-i',
+      opts.outPath,
+      '-af',
+      `volume=${corr.toFixed(2)}dB,alimiter=limit=0.95:level=false`,
+      '-ar',
+      '48000',
+      '-ac',
+      '1',
+      '-c:a',
+      'pcm_s16le',
       tmp,
     ]);
     renameSync(tmp, opts.outPath);

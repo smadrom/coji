@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { buildCaptionCues, wordsFromAlignment, type AlignWord, type CharAlignment } from './caption-cues.ts';
+import {
+  type AlignWord,
+  type CharAlignment,
+  buildCaptionCues,
+  wordsFromAlignment,
+} from './caption-cues.ts';
 
 function word(text: string, start: number, end: number): AlignWord {
   return { text, start, end };
@@ -8,7 +13,9 @@ function word(text: string, start: number, end: number): AlignWord {
 /** n words, 0.4s each, back-to-back. Lowercase on purpose — the uppercase
  *  assertion below must actually exercise the mapping. */
 function words(n: number, startAt = 0): AlignWord[] {
-  return Array.from({ length: n }, (_, i) => word(`word${i}`, startAt + i * 0.4, startAt + i * 0.4 + 0.35));
+  return Array.from({ length: n }, (_, i) =>
+    word(`word${i}`, startAt + i * 0.4, startAt + i * 0.4 + 0.35),
+  );
 }
 
 describe('wordsFromAlignment', () => {
@@ -49,17 +56,37 @@ describe('buildCaptionCues', () => {
   test('pages respect the limits: 10 words (5 chars each) → two 5-word pages (32-char cap hits before 6 words)', () => {
     const cues = buildCaptionCues(words(10));
     // 'word0'..'word4' = 5 words * 5 chars + 4 spaces = 29 ≤ 32; a 6th → 35 > 32.
-    expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual(['WORD0', 'WORD1', 'WORD2', 'WORD3', 'WORD4']);
-    expect(cues[5]!.lines.flat().map((s) => s.t)).toEqual(['WORD5', 'WORD6', 'WORD7', 'WORD8', 'WORD9']);
+    expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual([
+      'WORD0',
+      'WORD1',
+      'WORD2',
+      'WORD3',
+      'WORD4',
+    ]);
+    expect(cues[5]!.lines.flat().map((s) => s.t)).toEqual([
+      'WORD5',
+      'WORD6',
+      'WORD7',
+      'WORD8',
+      'WORD9',
+    ]);
     // page text fixed within the page, only the hot flag moves
     expect(cues[4]!.lines.flat().map((s) => s.t)).toEqual(cues[0]!.lines.flat().map((s) => s.t));
-    expect(cues[4]!.lines.flat().filter((s) => s.hot).map((s) => s.t)).toEqual(['WORD4']);
+    expect(
+      cues[4]!.lines
+        .flat()
+        .filter((s) => s.hot)
+        .map((s) => s.t),
+    ).toEqual(['WORD4']);
   });
 
   test('punctuation ends a phrase', () => {
     const cues = buildCaptionCues([
-      word('HELLO.', 0, 0.3), word('WORLD', 0.35, 0.65), word('THIS', 0.7, 1.0),
-      word('IS', 1.05, 1.25), word('IT', 1.3, 1.5),
+      word('HELLO.', 0, 0.3),
+      word('WORLD', 0.35, 0.65),
+      word('THIS', 0.7, 1.0),
+      word('IS', 1.05, 1.25),
+      word('IT', 1.3, 1.5),
     ]);
     // "HELLO. WORLD" (2 words) merges forward into the 3-word phrase → one 5-word page
     expect(cues[0]!.lines.flat().length).toBe(5);
@@ -67,8 +94,12 @@ describe('buildCaptionCues', () => {
 
   test('a >=0.3s gap ends a phrase', () => {
     const cues = buildCaptionCues([
-      word('ONE', 0, 0.3), word('TWO', 0.35, 0.6), word('THREE', 0.65, 0.95),
-      word('FOUR', 1.5, 1.8), word('FIVE', 1.85, 2.1), word('SIX', 2.15, 2.4),
+      word('ONE', 0, 0.3),
+      word('TWO', 0.35, 0.6),
+      word('THREE', 0.65, 0.95),
+      word('FOUR', 1.5, 1.8),
+      word('FIVE', 1.85, 2.1),
+      word('SIX', 2.15, 2.4),
     ]);
     // gap 0.55s before FOUR → two 3-word pages
     expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual(['ONE', 'TWO', 'THREE']);
@@ -85,7 +116,9 @@ describe('buildCaptionCues', () => {
 
   test('wide words wrap to a second line (<=2 lines, 950px @ size 100)', () => {
     const cues = buildCaptionCues([
-      word('WWWWWWWW', 0, 0.4), word('WWWWWWWW', 0.45, 0.85), word('GO', 0.9, 1.2),
+      word('WWWWWWWW', 0, 0.4),
+      word('WWWWWWWW', 0.45, 0.85),
+      word('GO', 0.9, 1.2),
     ]);
     expect(cues[0]!.lines.length).toBe(2);
     expect(cues[0]!.lines[0]!.map((s) => s.t)).toEqual(['WWWWWWWW']);
@@ -93,8 +126,12 @@ describe('buildCaptionCues', () => {
 
   test('dangling comma/period stripped at line ends, "?" kept', () => {
     const cues = buildCaptionCues([
-      word('READ', 0, 0.3), word('EACH', 0.35, 0.6), word('TASK,', 0.65, 0.95),
-      word('READY?', 1.0, 1.3), word('GO', 1.35, 1.6), word('NOW', 1.65, 1.9),
+      word('READ', 0, 0.3),
+      word('EACH', 0.35, 0.6),
+      word('TASK,', 0.65, 0.95),
+      word('READY?', 1.0, 1.3),
+      word('GO', 1.35, 1.6),
+      word('NOW', 1.65, 1.9),
     ]);
     // "TASK," is last word of the first 3-word line/page → comma stripped; "READY?" keeps "?"
     const first = cues[0]!.lines.flat().map((s) => s.t);
