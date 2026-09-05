@@ -1,0 +1,13 @@
+{
+  "id": "t1",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "disclosureBarPx": 80,
+  "audio": {
+    "masterTargetLufs": -10,
+    "masterToleranceLu": 1.0,
+    "bedBelowNarrationLu": 9,
+    "sampleRate": 48000
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "videoId": "T1-EXAMPLE",
+  "template": "t1",
+  "slots": {
+    "genClip": "assets/genclip.mp4",
+    "gameplay": "assets/gameplay.mp4",
+    "gameplayStartSec": 0,
+    "endcard": "assets/endcard.mp4",
+    "draftVoiceover": "assets/draft_vo.wav",
+    "voiceId": null,
+    "captionPreset": "S01"
+  },
+  "transcript": "Verbatim draft voiceover text — forced alignment needs the exact transcript."
+}
