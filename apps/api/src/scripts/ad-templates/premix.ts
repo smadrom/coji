@@ -1,0 +1,125 @@
+/** Template premix: narration + sidechain-ducked gameplay bed → audio_mixed.wav.
+ *  Chain ported from assemble-h01-series.ts (V03 voicetest4 recipe, locked by
+ *  Bogdan 2026-09-03): measured bed gain (bed = narration − 9 LU pre-duck),
+ *  sidechaincompress, amix, alimiter level=false, then a correction pass toward
+ *  −10 LUFS integrated (±1 LU). T1 differences: no hook section (no hookChain /
+ *  hook duck), no locked variants — the measured-gain path always runs.
+ *  Remotion has no sidechain compressor — this artifact is the composition's
+ *  only audio input. */
+import { spawnSync } from 'node:child_process';
+import { renameSync } from 'node:fs';
+import { resolveFfmpegPath } from '../../providers/ffmpeg-bin.ts';
+
+export const TARGET_MIX_LUFS = -10;
+export const MIX_TOLERANCE_LU = 1.0;
+export const BED_BELOW_NARRATION_LU = 9;
+
+function runFfmpeg(args: string[]): void {
+  const r = spawnSync(resolveFfmpegPath(), args, { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`ffmpeg failed: ${(r.stderr ?? '').slice(-500)}`);
+}
+
+/** Integrated LUFS + LRA + true peak via ebur128=peak=true.
+ *  Verbatim copy of measureLoudness() in assemble-h01-series.ts. */
+export function measureLoudness(
+  path: string,
+  seg?: { ss?: number; to?: number },
+): { i: number; lra: number; truePeakDbfs: number } {
+  const args: string[] = ['-nostats'];
+  if (seg?.ss !== undefined) args.push('-ss', seg.ss.toFixed(3));
+  if (seg?.to !== undefined) args.push('-to', seg.to.toFixed(3));
+  args.push('-i', path, '-af', 'ebur128=peak=true', '-f', 'null', '-');
+  const r = spawnSync(resolveFfmpegPath(), args, { encoding: 'utf8' });
+  const stderr = r.stderr ?? '';
+  if (r.status !== 0) throw new Error(`ffmpeg ebur128 failed for ${path}: ${stderr.slice(-300)}`);
+  const i = [...stderr.matchAll(/Summary:[\s\S]*?I:\s*(-?\d+(?:\.\d+)?)\s*LUFS/g)].pop()?.[1];
+  const lra = [...stderr.matchAll(/LRA:\s*(-?\d+(?:\.\d+)?)\s*LU/g)].pop()?.[1];
+  const tp = [...stderr.matchAll(/Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS/g)].pop()?.[1];
+  if (i === undefined) throw new Error(`ebur128 parse failed for ${path}`);
+  return {
+    i: Number(i),
+    lra: lra !== undefined ? Number(lra) : Number.NaN,
+    truePeakDbfs: tp !== undefined ? Number(tp) : Number.NaN,
+  };
+}
+
+/** Bed gain so the bed sits bedBelowNarrationLu under the narration (pre-duck). */
+export function computeBedGainDb(
+  bedLufs: number,
+  narrationLufs: number,
+  bedBelowNarrationLu = BED_BELOW_NARRATION_LU,
+): number {
+  return narrationLufs - bedBelowNarrationLu - bedLufs;
+}
+
+/** filter_complex for: [0]=narration wav, [1]=gameplay mp4 → [out] mixed. */
+export function buildPremixFilter(args: { bedStartSec: number; totalSec: number; bedGainDb: number }): string {
+  const t = args.totalSec.toFixed(3);
+  const fadeStart = Math.max(0, args.totalSec - 0.4).toFixed(3);
+  return [
+    `[1:a]aresample=48000,pan=mono|c0=0.5*c0+0.5*c1,volume=${args.bedGainDb.toFixed(2)}dB,` +
+      `atrim=start=${args.bedStartSec.toFixed(3)},asetpts=PTS-STARTPTS,apad,atrim=0:${t},` +
+      `afade=t=out:st=${fadeStart}:d=0.4[bed]`,
+    '[bed][0:a]sidechaincompress=threshold=0.015:ratio=10:attack=15:release=500:makeup=1[ducked]',
+    '[0:a][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false[out]',
+  ].join(';');
+}
+
+/** Narration + gameplay bed → outPath (48k mono pcm). Returns the measured
+ *  integrated LUFS of the result; a correction pass re-runs when off target. */
+export function premix(opts: {
+  narrationPath: string;
+  gameplayPath: string;
+  gameplayStartSec: number;
+  totalSec: number;
+  outPath: string;
+}): { i: number } {
+  const narration = measureLoudness(opts.narrationPath).i;
+  const bed = measureLoudness(opts.gameplayPath, {
+    ss: opts.gameplayStartSec,
+    to: opts.gameplayStartSec + opts.totalSec,
+  }).i;
+  const bedGainDb = computeBedGainDb(bed, narration);
+  console.log(
+    `[premix] narration ${narration.toFixed(1)} LUFS, bed ${bed.toFixed(1)} LUFS → bed gain ${bedGainDb.toFixed(2)} dB`,
+  );
+
+  const filter = buildPremixFilter({
+    bedStartSec: opts.gameplayStartSec,
+    totalSec: opts.totalSec,
+    bedGainDb,
+  });
+  runFfmpeg([
+    '-y', '-loglevel', 'error',
+    '-i', opts.narrationPath,
+    '-i', opts.gameplayPath,
+    '-filter_complex', filter,
+    '-map', '[out]',
+    '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
+    opts.outPath,
+  ]);
+
+  // Correction pass is iterative: the limiter eats part of a large static
+  // gain, so a single volume step can under-correct (observed on the T1
+  // fixture: +5.40 dB applied, only +3.6 LU landed). Re-measure and repeat.
+  let mix = measureLoudness(opts.outPath).i;
+  for (let pass = 0; pass < 3 && Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU; pass++) {
+    const corr = TARGET_MIX_LUFS - mix;
+    console.log(`[premix] mix ${mix.toFixed(1)} LUFS off target ${TARGET_MIX_LUFS} — correcting ${corr.toFixed(2)} dB`);
+    const tmp = `${opts.outPath}.corr.wav`;
+    runFfmpeg([
+      '-y', '-loglevel', 'error',
+      '-i', opts.outPath,
+      '-af', `volume=${corr.toFixed(2)}dB,alimiter=limit=0.95:level=false`,
+      '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le',
+      tmp,
+    ]);
+    renameSync(tmp, opts.outPath);
+    mix = measureLoudness(opts.outPath).i;
+  }
+  if (Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU) {
+    throw new Error(`premix loudness still off target after correction: ${mix.toFixed(1)} LUFS`);
+  }
+  console.log(`[premix] done: ${mix.toFixed(1)} LUFS → ${opts.outPath}`);
+  return { i: mix };
+}
