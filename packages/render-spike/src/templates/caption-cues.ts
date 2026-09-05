@@ -154,6 +154,9 @@ export function buildCaptionCues(bodyWords: AlignWord[]): CaptionCue[] {
   //    spoken word is hot. Cues back-to-back, zero gaps; the last one gets a
   //    0.2s pad. Display-only strip of dangling commas/periods at page and
   //    line ends (v14); "?" stays. T1 has no hook section — all cues 'Body'.
+  //    CaptionBlock concatenates span.t WITHOUT separators, so non-first spans
+  //    on a line carry their own leading space (same contract as parseCues,
+  //    where the space survives inside the ASS text).
   const flat: Array<{ w: AlignWord; page: AlignWord[]; lines: number[][] }> = [];
   for (const p of finalPages) {
     const lines = wrapLines(p);
@@ -166,9 +169,10 @@ export function buildCaptionCues(bodyWords: AlignWord[]): CaptionCue[] {
     const cueLines: CaptionSpan[][] = lines.map((idxs) =>
       idxs.map((idx, j) => ({
         t:
-          j === idxs.length - 1
+          (j === 0 ? '' : ' ') +
+          (j === idxs.length - 1
             ? page[idx]!.text.toUpperCase().replace(/[,.]+$/, '')
-            : page[idx]!.text.toUpperCase(),
+            : page[idx]!.text.toUpperCase()),
         hot: page[idx] === w,
       })),
     );

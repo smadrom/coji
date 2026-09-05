@@ -56,19 +56,21 @@ describe('buildCaptionCues', () => {
   test('pages respect the limits: 10 words (5 chars each) → two 5-word pages (32-char cap hits before 6 words)', () => {
     const cues = buildCaptionCues(words(10));
     // 'word0'..'word4' = 5 words * 5 chars + 4 spaces = 29 ≤ 32; a 6th → 35 > 32.
+    // Non-first spans on a line carry their own leading space (CaptionBlock
+    // concatenates span.t without separators — same contract as parseCues).
     expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual([
       'WORD0',
-      'WORD1',
-      'WORD2',
-      'WORD3',
-      'WORD4',
+      ' WORD1',
+      ' WORD2',
+      ' WORD3',
+      ' WORD4',
     ]);
     expect(cues[5]!.lines.flat().map((s) => s.t)).toEqual([
       'WORD5',
-      'WORD6',
-      'WORD7',
-      'WORD8',
-      'WORD9',
+      ' WORD6',
+      ' WORD7',
+      ' WORD8',
+      ' WORD9',
     ]);
     // page text fixed within the page, only the hot flag moves
     expect(cues[4]!.lines.flat().map((s) => s.t)).toEqual(cues[0]!.lines.flat().map((s) => s.t));
@@ -77,7 +79,11 @@ describe('buildCaptionCues', () => {
         .flat()
         .filter((s) => s.hot)
         .map((s) => s.t),
-    ).toEqual(['WORD4']);
+    ).toEqual([' WORD4']);
+    // joined line text reads as normal spaced words
+    expect(cues[0]!.lines.map((l) => l.map((s) => s.t).join(''))).toEqual([
+      'WORD0 WORD1 WORD2 WORD3 WORD4',
+    ]);
   });
 
   test('punctuation ends a phrase', () => {
@@ -102,16 +108,16 @@ describe('buildCaptionCues', () => {
       word('SIX', 2.15, 2.4),
     ]);
     // gap 0.55s before FOUR → two 3-word pages
-    expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual(['ONE', 'TWO', 'THREE']);
-    expect(cues[3]!.lines.flat().map((s) => s.t)).toEqual(['FOUR', 'FIVE', 'SIX']);
+    expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual(['ONE', ' TWO', ' THREE']);
+    expect(cues[3]!.lines.flat().map((s) => s.t)).toEqual(['FOUR', ' FIVE', ' SIX']);
   });
 
   test('a page spanning > 3.0s is halved', () => {
     // single letters stay under the 32-char cap, so the 3.0s span rule is what splits
     const slow = ['A', 'B', 'C', 'D', 'E', 'F'].map((t, i) => word(t, i * 0.6, i * 0.6 + 0.55));
     const cues = buildCaptionCues(slow);
-    expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual(['A', 'B', 'C']);
-    expect(cues[3]!.lines.flat().map((s) => s.t)).toEqual(['D', 'E', 'F']);
+    expect(cues[0]!.lines.flat().map((s) => s.t)).toEqual(['A', ' B', ' C']);
+    expect(cues[3]!.lines.flat().map((s) => s.t)).toEqual(['D', ' E', ' F']);
   });
 
   test('wide words wrap to a second line (<=2 lines, 950px @ size 100)', () => {
@@ -135,8 +141,8 @@ describe('buildCaptionCues', () => {
     ]);
     // "TASK," is last word of the first 3-word line/page → comma stripped; "READY?" keeps "?"
     const first = cues[0]!.lines.flat().map((s) => s.t);
-    expect(first).toContain('TASK');
-    expect(first).not.toContain('TASK,');
+    expect(first).toContain(' TASK');
+    expect(first).not.toContain(' TASK,');
     const second = cues[3]!.lines.flat().map((s) => s.t);
     expect(second).toContain('READY?');
   });
