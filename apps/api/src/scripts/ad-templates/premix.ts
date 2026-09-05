@@ -134,6 +134,11 @@ export function premix(opts: {
     totalSec: opts.totalSec,
     bedGainDb,
   });
+  // Stage under a temp name and publish only after the loudness check passes —
+  // a partial artifact from a failed run must not be reused as "done" by the
+  // orchestrator's idempotency (observed 2026-09-05 on T1-TEST: a −11.1 LUFS
+  // mix from a thrown run got reused).
+  const staging = `${opts.outPath}.stage.wav`;
   runFfmpeg([
     '-y',
     '-loglevel',
@@ -152,13 +157,13 @@ export function premix(opts: {
     '1',
     '-c:a',
     'pcm_s16le',
-    opts.outPath,
+    staging,
   ]);
 
   // Correction pass is iterative: the limiter eats part of a large static
   // gain, so a single volume step can under-correct (observed on the T1
   // fixture: +5.40 dB applied, only +3.6 LU landed). Re-measure and repeat.
-  let mix = measureLoudness(opts.outPath).i;
+  let mix = measureLoudness(staging).i;
   for (let pass = 0; pass < 3 && Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU; pass++) {
     // H01 locked clamp: a single correction step is capped at ±12 dB.
     const corr = Math.min(12, Math.max(-12, TARGET_MIX_LUFS - mix));
@@ -171,7 +176,7 @@ export function premix(opts: {
       '-loglevel',
       'error',
       '-i',
-      opts.outPath,
+      staging,
       '-af',
       `volume=${corr.toFixed(2)}dB,alimiter=limit=0.95:level=false`,
       '-ar',
@@ -182,12 +187,13 @@ export function premix(opts: {
       'pcm_s16le',
       tmp,
     ]);
-    renameSync(tmp, opts.outPath);
-    mix = measureLoudness(opts.outPath).i;
+    renameSync(tmp, staging);
+    mix = measureLoudness(staging).i;
   }
   if (Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU) {
-    throw new Error(`premix loudness still off target after correction: ${mix.toFixed(1)} LUFS`);
+    throw new Error(`premix loudness still off target after 3 correction passes: ${mix.toFixed(1)} LUFS`);
   }
+  renameSync(staging, opts.outPath);
   console.log(`[premix] done: ${mix.toFixed(1)} LUFS → ${opts.outPath}`);
   return { i: mix };
 }
