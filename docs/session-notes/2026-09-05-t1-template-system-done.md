@@ -29,3 +29,15 @@
 - Мелочи из ревью (ledger `.superpowers/sdd/progress.md`): charset-guard для template-поля, fps≤0 валидация, r.error в spawn-ошибках, хеш-инвалидация артефактов, typed inputProps.
 - Пре-существующее: `apps/api/assets/fonts/` не в git — пайплайн ломается на чистом клоне.
 - Первая реальная проверка STS-пути (voiceId != null) ещё не делалась — fixture гонялась с voiceId null.
+
+## Живой прогон T1-TEST-20260905 (вечер 2026-09-05)
+
+Полный pipeline с настоящим STS (voiceId = Course Creator 4v4Aiul4nRXeh3c3syXm из voice-pool; Matilda по пулу — fallback, помечена «too robotic»). Затраты ~$0.011. Результат: `output/templates/T1-TEST-20260905/T1-TEST-20260905.mp4` (12.224s, 365 кадров, микс −11.0 LUFS).
+
+Три дефекта вскрылись только живым прогоном и пофикшены:
+
+1. **Тихая STS-дорожка** (−22.8 LUFS у Course Creator): рецепт микса откалиброван под ~−19; мастер-коррекция асимптотилась к −11.1 (лимитер съедает буст) → throw. Фикс `ea9a165`: narration нормализуется к −19 LUFS внутри premix (идемпотентно, тесты).
+2. **Partial-артефакт упавшей стадии переиспользовался**: audio_mixed.wav от брошенного прогона жил в work dir и rerun брал его как готовый. Фикс `16109c9`: premix публикует артефакт атомарно (staging + rename после громкостного гейта). Правило на будущее: любая стадия пишет артефакт только по успеху.
+3. **Склеенные слова субтитров** («AREWARDS PLATFORM»): CaptionBlock конкатенирует span.t без сепараторов — в H01-ASS-пути пробелы жили внутри текста спанов, в buildCaptionCues потерялись. Фикс `b1a938a`+`47ddc2c`: не-первые спаны строки несут ведущий пробел; контракт запинен тестами.
+
+QC-кадры после фиксов: ген-клип + «A REWARDS PLATFORM» (hot PLATFORM), геймплей + «SO READ EACH TASK», эндкард + «OUR TEST FINDS», disclosure-бар на всех.
