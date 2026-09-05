@@ -1181,11 +1181,11 @@ ffmpeg -y -loglevel error -ss 27 -t 3 -i "$GP" -c:v libx264 -crf 18 -an output/t
   "videoId": "T1-FIXTURE-20260905",
   "template": "t1",
   "slots": {
-    "genClip": "../../../hooks/h01-series/H01V01/take2/final.mp4",
+    "genClip": "../../hooks/h01-series/H01V01/take2/final.mp4",
     "gameplay": "G:/.shortcut-targets-by-id/1ObsEjvyxa_o6nMcSVgy_c3qXI2RGusDK/UGC_Tiktok/02_WORK/TIKTOK-001_US_AUDIENCE_VALIDATION/inputs/gameplay_references/GPREF-001_FREECASH_LEGACY_FINALS/originals/Freecash_061_Parking_V1_1080x1920_24112025.mp4",
     "gameplayStartSec": 0,
-    "endcard": "../../fixtures/endcard.mp4",
-    "draftVoiceover": "../../../h01/finals/h01-series/work/H01V03-VOICETEST-20260903/narration_body.wav",
+    "endcard": "../fixtures/endcard.mp4",
+    "draftVoiceover": "../../h01/finals/h01-series/work/H01V03-VOICETEST-20260903/narration_body.wav",
     "voiceId": null,
     "captionPreset": "S01"
   },
