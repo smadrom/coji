@@ -1,5 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import { buildPremixFilter, computeBedGainDb } from './premix.ts';
+import { buildPremixFilter, computeBedGainDb, narrationNormGainDb } from './premix.ts';
+
+describe('narrationNormGainDb', () => {
+  test('quiet STS narration (−22.8, the T1-TEST failure) gets a clamped boost toward −19', () => {
+    expect(narrationNormGainDb(-22.8)).toBeCloseTo(3.8, 6);
+  });
+
+  test('within tolerance → 0 (no rewrite)', () => {
+    expect(narrationNormGainDb(-19.5)).toBe(0);
+    expect(narrationNormGainDb(-18.5)).toBe(0);
+  });
+
+  test('extreme outliers clamp at ±12 (H01 locked recipe)', () => {
+    expect(narrationNormGainDb(-50)).toBe(12);
+    expect(narrationNormGainDb(0)).toBe(-12);
+  });
+});
 
 describe('computeBedGainDb', () => {
   test('bed lands bedBelowNarrationLu under the narration', () => {

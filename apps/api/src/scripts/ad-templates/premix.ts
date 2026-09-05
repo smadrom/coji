@@ -13,6 +13,19 @@ import { resolveFfmpegPath } from '../../providers/ffmpeg-bin.ts';
 export const TARGET_MIX_LUFS = -10;
 export const MIX_TOLERANCE_LU = 1.0;
 export const BED_BELOW_NARRATION_LU = 9;
+/** The H01 recipe was calibrated on masters sitting ≈ −19 LUFS integrated;
+ *  STS output can come in much quieter (observed −22.8), which makes the
+ *  master correction asymptote above target fighting the limiter. Normalize
+ *  the narration here first so the mix stage stays in the calibrated zone. */
+export const NARRATION_TARGET_LUFS = -19;
+
+/** Gain (dB, clamped ±12 per the locked recipe) to bring a measured narration
+ *  to NARRATION_TARGET_LUFS; 0 when already within tolerance. */
+export function narrationNormGainDb(measuredLufs: number): number {
+  const delta = NARRATION_TARGET_LUFS - measuredLufs;
+  if (Math.abs(delta) <= MIX_TOLERANCE_LU) return 0;
+  return Math.min(12, Math.max(-12, delta));
+}
 
 function runFfmpeg(args: string[]): void {
   const r = spawnSync(resolveFfmpegPath(), args, { encoding: 'utf8' });
@@ -79,7 +92,34 @@ export function premix(opts: {
   totalSec: number;
   outPath: string;
 }): { i: number } {
-  const narration = measureLoudness(opts.narrationPath).i;
+  let narration = measureLoudness(opts.narrationPath).i;
+  const normGain = narrationNormGainDb(narration);
+  if (normGain !== 0) {
+    // Normalize the narration in place (plain volume, no limiter — this is a
+    // level shift, not a master); the premix recipe is calibrated at −19.
+    const tmp = `${opts.narrationPath}.norm.wav`;
+    runFfmpeg([
+      '-y',
+      '-loglevel',
+      'error',
+      '-i',
+      opts.narrationPath,
+      '-af',
+      `volume=${normGain.toFixed(2)}dB`,
+      '-ar',
+      '48000',
+      '-ac',
+      '1',
+      '-c:a',
+      'pcm_s16le',
+      tmp,
+    ]);
+    renameSync(tmp, opts.narrationPath);
+    narration = measureLoudness(opts.narrationPath).i;
+    console.log(
+      `[premix] narration normalized ${normGain > 0 ? '+' : ''}${normGain.toFixed(2)} dB → ${narration.toFixed(1)} LUFS`,
+    );
+  }
   const bed = measureLoudness(opts.gameplayPath, {
     ss: opts.gameplayStartSec,
     to: opts.gameplayStartSec + opts.totalSec,
