@@ -54,6 +54,13 @@ describe('validateManifestStructure', () => {
     const base = JSON.parse(readFileSync(join(HERE, 'manifest.example.json'), 'utf8'));
     expect(validateManifestStructure({ ...base, videoId: '../evil' })[0]).toContain('videoId');
   });
+
+  test('rejects dot-only videoId (path traversal via "." / "..")', () => {
+    const base = JSON.parse(readFileSync(join(HERE, 'manifest.example.json'), 'utf8'));
+    expect(validateManifestStructure({ ...base, videoId: '.' })[0]).toContain('videoId');
+    expect(validateManifestStructure({ ...base, videoId: '..' })[0]).toContain('videoId');
+    expect(validateManifestStructure({ ...base, videoId: '...' })[0]).toContain('videoId');
+  });
 });
 
 describe('loaders', () => {

@@ -85,7 +85,7 @@ export function validateTemplateConfig(c: unknown): string[] {
 export function validateManifestStructure(m: unknown): string[] {
   const errors: string[] = [];
   if (!isObj(m)) return ['manifest must be an object'];
-  if (typeof m.videoId !== 'string' || !/^[A-Za-z0-9._-]+$/.test(m.videoId)) {
+  if (typeof m.videoId !== 'string' || !/^[A-Za-z0-9._-]+$/.test(m.videoId) || /^\.+$/.test(m.videoId)) {
     errors.push('videoId must be non-empty and path-safe ([A-Za-z0-9._-])');
   }
   if (typeof m.template !== 'string' || m.template.length === 0) {
