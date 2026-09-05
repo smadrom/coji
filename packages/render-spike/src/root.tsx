@@ -5,8 +5,9 @@
  */
 import { Composition } from 'remotion';
 import { CLIP_DURATION, Composite, FPS, HEIGHT, SolidClip, WIDTH } from './compositions.tsx';
-import { H01Captions } from './h01/H01Captions.tsx';
 import { H01Assemble } from './h01/H01Assemble.tsx';
+import { H01Captions } from './h01/H01Captions.tsx';
+import { TemplateAssemble } from './templates/TemplateAssemble.tsx';
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -64,8 +65,34 @@ export const RemotionRoot: React.FC = () => {
           } as Record<string, unknown>
         }
         calculateMetadata={({ props }) => ({
-          durationInFrames:
-            (props.hookFrames as number) + (props.gameplayFrames as number),
+          durationInFrames: (props.hookFrames as number) + (props.gameplayFrames as number),
+        })}
+      />
+      {/* T1 ad template (gen-clip overlay + gameplay underlay + endcard);
+          props from templates/render-template.ts. Duration = narration length. */}
+      <Composition
+        id="TemplateAssemble"
+        component={TemplateAssemble as unknown as React.FC<Record<string, unknown>>}
+        durationInFrames={300}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={
+          {
+            gameplaySrc: '',
+            gameplayStartFrame: 0,
+            genClipSrc: '',
+            genClipFrames: 0,
+            endcardSrc: '',
+            endcardFrames: 1,
+            audioSrc: '',
+            fontUrl: '',
+            cues: [],
+            totalFrames: 300,
+          } as Record<string, unknown>
+        }
+        calculateMetadata={({ props }) => ({
+          durationInFrames: props.totalFrames as number,
         })}
       />
     </>
