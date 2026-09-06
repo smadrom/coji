@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 /**
  * H01-series caption overlay composition.
  *
@@ -8,8 +9,14 @@
  * the same burn.ass the ffmpeg pipeline uses (parsed by render-h01.ts), so
  * this render matches the approved caption paging/word-highlight logic.
  */
-import { AbsoluteFill, OffthreadVideo, continueRender, delayRender, useCurrentFrame, useVideoConfig } from 'remotion';
-import { useEffect, useState } from 'react';
+import {
+  AbsoluteFill,
+  OffthreadVideo,
+  continueRender,
+  delayRender,
+  useCurrentFrame,
+  useVideoConfig,
+} from 'remotion';
 
 export interface CaptionSpan {
   t: string;
@@ -61,7 +68,10 @@ export interface CaptionStyleConfig {
   italic?: boolean;
 }
 
-export function CaptionBlock({ cue, styleConfig }: { cue: CaptionCue; styleConfig?: CaptionStyleConfig }) {
+export function CaptionBlock({
+  cue,
+  styleConfig,
+}: { cue: CaptionCue; styleConfig?: CaptionStyleConfig }) {
   const isHook = cue.style === 'HookBig';
   const baseSize = styleConfig?.fontSize ?? 100;
   const baseBottom = styleConfig?.bottom ?? 320;
@@ -87,7 +97,10 @@ export function CaptionBlock({ cue, styleConfig }: { cue: CaptionCue; styleConfi
       {cue.lines.map((spans, li) => (
         <div key={li}>
           {spans.map((s, si) => (
-            <span key={si} style={s.hot ? { color: styleConfig?.highlightColor ?? YELLOW } : undefined}>
+            <span
+              key={si}
+              style={s.hot ? { color: styleConfig?.highlightColor ?? YELLOW } : undefined}
+            >
               {s.t}
             </span>
           ))}
@@ -97,8 +110,17 @@ export function CaptionBlock({ cue, styleConfig }: { cue: CaptionCue; styleConfi
   );
 }
 
-/** Disclosure pinned inside the permanent 80px letterbox bar (ASS Disclosure event). */
-export function DisclosureBar() {
+/** Disclosure pinned inside the permanent 80px letterbox bar (ASS Disclosure event).
+ *  Text is prop-overridable; defaults are the approved H01 wording. T1 drops
+ *  the "AD •" token (Bogdan 2026-09-06: "ad: убирать из сабов — это чисто для
+ *  обозначения"), keeping the referral + AI-host lines. */
+export function DisclosureBar({
+  line1 = 'AD • WE MAY RECEIVE A REFERRAL REWARD',
+  line2 = 'AI-GENERATED HOST',
+}: {
+  line1?: string;
+  line2?: string;
+}) {
   return (
     <div
       style={{
@@ -119,8 +141,8 @@ export function DisclosureBar() {
         textAlign: 'center',
       }}
     >
-      <div>AD • WE MAY RECEIVE A REFERRAL REWARD</div>
-      <div>AI-GENERATED HOST</div>
+      <div>{line1}</div>
+      <div>{line2}</div>
     </div>
   );
 }
@@ -136,7 +158,12 @@ export function activeCue(cues: CaptionCue[], t: number): CaptionCue | undefined
   return active;
 }
 
-export const H01Captions: React.FC<H01CaptionsProps> = ({ videoSrc, fontUrl, cues, styleConfig }) => {
+export const H01Captions: React.FC<H01CaptionsProps> = ({
+  videoSrc,
+  fontUrl,
+  cues,
+  styleConfig,
+}) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / fps;

@@ -107,7 +107,7 @@ export const TemplateAssemble: React.FC<TemplateAssembleProps> = ({
         </Segment>
       </Sequence>
       <Audio src={audioSrc} />
-      <DisclosureBar />
+      <DisclosureBar line1="WE MAY RECEIVE A REFERRAL REWARD" />
       {active ? <CaptionBlock cue={active} styleConfig={styleConfig} /> : null}
     </AbsoluteFill>
   );
