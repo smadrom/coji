@@ -12,9 +12,9 @@ A template layer on top of the proven H01 pipeline for batch ad variants. **Temp
 
 ## One-command from-zero chain (2026-09-06)
 
- — creative input lives ONLY in the chain JSON (hook batch ref, voiceId, ttsBody, transcript, supplied gameplay + start, supplied endcard, captionPreset). The chain runs: hook-conveyor (START/END frames → video → QC → STS revoice) → draft VO assembly (hook audio + TTS body, so the VO is timed to the hook by construction) → manifest → T1 assembly. Every stage idempotent; rerun after a failure resumes, never re-pays.
+`bun apps/api/src/scripts/ad-templates/run-t1-chain.ts <chain.json>` — creative input lives ONLY in the chain JSON (hook batch ref, voiceId, ttsBody, transcript, supplied gameplay + start, supplied endcard, captionPreset). The chain runs: hook-conveyor (START/END frames → video → QC → STS revoice) → draft VO assembly (hook audio + TTS body, so the VO is timed to the hook by construction) → manifest → T1 assembly. Every stage idempotent; rerun after a failure resumes, never re-pays.
 
-**Asset rule (Bogdan 2026-09-06):** gameplay and endcard are SUPPLIED assets — the pipeline never generates or cuts them. The template's job is only: overlay hook + captions + assemble. First from-zero run: T1-ZERO-20260906 (h3max hook T1ZV01 /usr/bin/bash.351 total, Course Creator voice).
+**Asset rule (Bogdan 2026-09-06):** gameplay and endcard are SUPPLIED assets — the pipeline never generates or cuts them. The template's job is only: overlay hook + captions + assemble. First from-zero run: T1-ZERO-20260906 (h3max hook T1ZV01 $0.351 total, Course Creator voice).
 
 ## Pipeline (each stage = artifact on disk, paid stages idempotent)
 
