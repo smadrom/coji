@@ -19,12 +19,19 @@ export const BED_BELOW_NARRATION_LU = 9;
  *  the narration here first so the mix stage stays in the calibrated zone. */
 export const NARRATION_TARGET_LUFS = -19;
 
-/** Gain (dB, clamped ±12 per the locked recipe) to bring a measured narration
- *  to NARRATION_TARGET_LUFS; 0 when already within tolerance. */
-export function narrationNormGainDb(measuredLufs: number): number {
-  const delta = NARRATION_TARGET_LUFS - measuredLufs;
-  if (Math.abs(delta) <= MIX_TOLERANCE_LU) return 0;
-  return Math.min(12, Math.max(-12, delta));
+/** Peak ceiling kept on the narration so the master correction has room to
+ *  work (observed on T1-TEST2: a static +5.3 dB normalization slammed TP to
+ *  −0.4 dBFS and NO downstream gain could raise integrated loudness — every
+ *  boost just hit the limiter). */
+export const NARRATION_TP_CEILING_DBFS = -3;
+
+/** The narration needs (re)normalization when its integrated level is off the
+ *  calibrated zone OR its true peak already slams the ceiling. */
+export function needsNarrationNormalization(m: { i: number; truePeakDbfs: number }): boolean {
+  return (
+    Math.abs(m.i - NARRATION_TARGET_LUFS) > MIX_TOLERANCE_LU ||
+    m.truePeakDbfs > NARRATION_TP_CEILING_DBFS
+  );
 }
 
 function runFfmpeg(args: string[]): void {
@@ -92,11 +99,12 @@ export function premix(opts: {
   totalSec: number;
   outPath: string;
 }): { i: number } {
-  let narration = measureLoudness(opts.narrationPath).i;
-  const normGain = narrationNormGainDb(narration);
-  if (normGain !== 0) {
-    // Normalize the narration in place (plain volume, no limiter — this is a
-    // level shift, not a master); the premix recipe is calibrated at −19.
+  let narrationM = measureLoudness(opts.narrationPath);
+  if (needsNarrationNormalization(narrationM)) {
+    // Normalize the narration in place with loudnorm (dynamic EBU R128) —
+    // NEVER a static volume boost: it slams the true peak into the ceiling
+    // and no downstream gain can then raise integrated loudness (T1-TEST2).
+    // TP ceiling −3 dBFS keeps headroom for the master correction.
     const tmp = `${opts.narrationPath}.norm.wav`;
     runFfmpeg([
       '-y',
@@ -105,7 +113,7 @@ export function premix(opts: {
       '-i',
       opts.narrationPath,
       '-af',
-      `volume=${normGain.toFixed(2)}dB`,
+      `loudnorm=I=${NARRATION_TARGET_LUFS}:TP=${NARRATION_TP_CEILING_DBFS}:LRA=11`,
       '-ar',
       '48000',
       '-ac',
@@ -115,11 +123,12 @@ export function premix(opts: {
       tmp,
     ]);
     renameSync(tmp, opts.narrationPath);
-    narration = measureLoudness(opts.narrationPath).i;
+    narrationM = measureLoudness(opts.narrationPath);
     console.log(
-      `[premix] narration normalized ${normGain > 0 ? '+' : ''}${normGain.toFixed(2)} dB → ${narration.toFixed(1)} LUFS`,
+      `[premix] narration normalized (loudnorm) → ${narrationM.i.toFixed(1)} LUFS, TP ${narrationM.truePeakDbfs.toFixed(1)} dBFS`,
     );
   }
+  const narration = narrationM.i;
   const bed = measureLoudness(opts.gameplayPath, {
     ss: opts.gameplayStartSec,
     to: opts.gameplayStartSec + opts.totalSec,
@@ -168,7 +177,7 @@ export function premix(opts: {
   //    use loudnorm (EBU R128 dynamic normalization), which is built to hit
   //    an integrated target and converges where static volume cannot.
   let mix = measureLoudness(staging).i;
-  for (let pass = 0; pass < 3 && Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU; pass++) {
+  for (let pass = 0; pass < 4 && Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU; pass++) {
     const gap = TARGET_MIX_LUFS - mix;
     // H01 locked clamp: a single volume step stays capped at ±12 dB.
     const af =
@@ -200,7 +209,7 @@ export function premix(opts: {
   }
   if (Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU) {
     throw new Error(
-      `premix loudness still off target after 3 correction passes: ${mix.toFixed(1)} LUFS`,
+      `premix loudness still off target after 4 correction passes: ${mix.toFixed(1)} LUFS`,
     );
   }
   renameSync(staging, opts.outPath);

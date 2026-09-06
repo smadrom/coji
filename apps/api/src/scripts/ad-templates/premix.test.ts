@@ -1,19 +1,22 @@
 import { describe, expect, test } from 'bun:test';
-import { buildPremixFilter, computeBedGainDb, narrationNormGainDb } from './premix.ts';
+import { buildPremixFilter, computeBedGainDb, needsNarrationNormalization } from './premix.ts';
 
-describe('narrationNormGainDb', () => {
-  test('quiet STS narration (−22.8, the T1-TEST failure) gets a clamped boost toward −19', () => {
-    expect(narrationNormGainDb(-22.8)).toBeCloseTo(3.8, 6);
+describe('needsNarrationNormalization', () => {
+  test('quiet STS narration (−22.8, the T1-TEST failure) needs normalization', () => {
+    expect(needsNarrationNormalization({ i: -22.8, truePeakDbfs: -6 })).toBe(true);
   });
 
-  test('within tolerance → 0 (no rewrite)', () => {
-    expect(narrationNormGainDb(-19.5)).toBe(0);
-    expect(narrationNormGainDb(-18.5)).toBe(0);
+  test('slammed true peak needs (re)normalization even at target level (T1-TEST2)', () => {
+    expect(needsNarrationNormalization({ i: -19, truePeakDbfs: -0.4 })).toBe(true);
   });
 
-  test('extreme outliers clamp at ±12 (H01 locked recipe)', () => {
-    expect(narrationNormGainDb(-50)).toBe(12);
-    expect(narrationNormGainDb(0)).toBe(-12);
+  test('in-zone level with headroom → false (no rewrite)', () => {
+    expect(needsNarrationNormalization({ i: -19.5, truePeakDbfs: -4 })).toBe(false);
+    expect(needsNarrationNormalization({ i: -18.5, truePeakDbfs: -3 })).toBe(false);
+  });
+
+  test('hot narration needs normalization', () => {
+    expect(needsNarrationNormalization({ i: -8, truePeakDbfs: -5 })).toBe(true);
   });
 });
 
