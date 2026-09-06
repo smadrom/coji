@@ -160,15 +160,23 @@ export function premix(opts: {
     staging,
   ]);
 
-  // Correction pass is iterative: the limiter eats part of a large static
-  // gain, so a single volume step can under-correct (observed on the T1
-  // fixture: +5.40 dB applied, only +3.6 LU landed). Re-measure and repeat.
+  // Correction pass is iterative, two modes by gap size:
+  //  - small gap (<=3 LU): the locked H01 volume+alimiter step (gentle,
+  //    preserves the recipe's sound for in-zone inputs);
+  //  - large gap: a static boost asymptotes against the peak limiter
+  //    (observed on T1-TEST2: mix at -19, +9 LU needed, stalled at -11.6) —
+  //    use loudnorm (EBU R128 dynamic normalization), which is built to hit
+  //    an integrated target and converges where static volume cannot.
   let mix = measureLoudness(staging).i;
   for (let pass = 0; pass < 3 && Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU; pass++) {
-    // H01 locked clamp: a single correction step is capped at ±12 dB.
-    const corr = Math.min(12, Math.max(-12, TARGET_MIX_LUFS - mix));
+    const gap = TARGET_MIX_LUFS - mix;
+    // H01 locked clamp: a single volume step stays capped at ±12 dB.
+    const af =
+      Math.abs(gap) > 3
+        ? `loudnorm=I=${TARGET_MIX_LUFS}:TP=-1.5:LRA=11,alimiter=limit=0.95:level=false`
+        : `volume=${Math.min(12, Math.max(-12, gap)).toFixed(2)}dB,alimiter=limit=0.95:level=false`;
     console.log(
-      `[premix] mix ${mix.toFixed(1)} LUFS off target ${TARGET_MIX_LUFS} — correcting ${corr.toFixed(2)} dB`,
+      `[premix] mix ${mix.toFixed(1)} LUFS off target ${TARGET_MIX_LUFS} — correcting (${af})`,
     );
     const tmp = `${opts.outPath}.corr.wav`;
     runFfmpeg([
@@ -178,7 +186,7 @@ export function premix(opts: {
       '-i',
       staging,
       '-af',
-      `volume=${corr.toFixed(2)}dB,alimiter=limit=0.95:level=false`,
+      af,
       '-ar',
       '48000',
       '-ac',
@@ -191,7 +199,9 @@ export function premix(opts: {
     mix = measureLoudness(staging).i;
   }
   if (Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU) {
-    throw new Error(`premix loudness still off target after 3 correction passes: ${mix.toFixed(1)} LUFS`);
+    throw new Error(
+      `premix loudness still off target after 3 correction passes: ${mix.toFixed(1)} LUFS`,
+    );
   }
   renameSync(staging, opts.outPath);
   console.log(`[premix] done: ${mix.toFixed(1)} LUFS → ${opts.outPath}`);
