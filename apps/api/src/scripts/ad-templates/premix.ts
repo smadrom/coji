@@ -1,7 +1,8 @@
 /** Template premix: narration + sidechain-ducked gameplay bed → audio_mixed.wav.
  *  Chain ported from assemble-h01-series.ts (V03 voicetest4 recipe, locked by
  *  Bogdan 2026-09-03): measured bed gain (bed = narration − 9 LU pre-duck),
- *  sidechaincompress, amix, alimiter level=false, then a correction pass toward
+ *  sidechaincompress, amix, alimiter level=false (mix chain), then an
+ *  H01-line-596 correction pass (volume + alimiter level=true) toward
  *  −10 LUFS integrated (±1 LU). T1 differences: no hook section (no hookChain /
  *  hook duck), no locked variants — the measured-gain path always runs.
  *  Remotion has no sidechain compressor — this artifact is the composition's
@@ -169,21 +170,18 @@ export function premix(opts: {
     staging,
   ]);
 
-  // Correction pass is iterative, two modes by gap size:
-  //  - small gap (<=3 LU): the locked H01 volume+alimiter step (gentle,
-  //    preserves the recipe's sound for in-zone inputs);
-  //  - large gap: a static boost asymptotes against the peak limiter
-  //    (observed on T1-TEST2: mix at -19, +9 LU needed, stalled at -11.6) —
-  //    use loudnorm (EBU R128 dynamic normalization), which is built to hit
-  //    an integrated target and converges where static volume cannot.
+  // Correction pass: H01 line 596 verbatim — volume + alimiter with the
+  // DEFAULT level=true. The limiter's make-up gain restores level after
+  // peak-capping, so it acts as a comp-limiter and CAN raise integrated
+  // loudness by many LU (verified on the T1-TEST2 mix: −12.5 → −10.3 in one
+  // pass; TP goes slightly hot — the approved V01 master itself measures
+  // TP +0.7 dBFS). level=false here asymptotes against the ceiling for any
+  // gap > ~2 LU (three failed runs documented in the session note).
   let mix = measureLoudness(staging).i;
   for (let pass = 0; pass < 4 && Math.abs(mix - TARGET_MIX_LUFS) > MIX_TOLERANCE_LU; pass++) {
     const gap = TARGET_MIX_LUFS - mix;
     // H01 locked clamp: a single volume step stays capped at ±12 dB.
-    const af =
-      Math.abs(gap) > 3
-        ? `loudnorm=I=${TARGET_MIX_LUFS}:TP=-1.5:LRA=11,alimiter=limit=0.95:level=false`
-        : `volume=${Math.min(12, Math.max(-12, gap)).toFixed(2)}dB,alimiter=limit=0.95:level=false`;
+    const af = `volume=${Math.min(12, Math.max(-12, gap)).toFixed(2)}dB,alimiter=limit=0.95`;
     console.log(
       `[premix] mix ${mix.toFixed(1)} LUFS off target ${TARGET_MIX_LUFS} — correcting (${af})`,
     );
